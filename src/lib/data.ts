@@ -65,7 +65,7 @@ export type NavItem = {
  */
 const allNavigation: NavItem[] = [
   // Beranda per ruang kerja (visibilitas diatur RBAC via canAccessPath).
-  { label: "Dasbor", href: "/dashboard", icon: LayoutDashboard, adminOnly: true, group: "" },
+  { label: "Beranda", href: "/dashboard", icon: LayoutDashboard, adminOnly: true, group: "" },
   { label: "Dashboard Gudang", href: "/gudang", icon: Warehouse, adminOnly: false, group: "" },
   { label: "Dashboard Reporting", href: "/reporting", icon: FileBarChart, adminOnly: false, group: "" },
 
@@ -83,14 +83,16 @@ const allNavigation: NavItem[] = [
   { label: "Gudang", href: "/warehouses", icon: Warehouse, adminOnly: false, group: "Master Data" },
   { label: "Manajemen Rak", href: "/racks", icon: PackageCheck, adminOnly: false, group: "Master Data" },
 
-  { label: "Laporan Mingguan", href: "/weekly-report", icon: Sprout, adminOnly: false, group: "Laporan" },
-  { label: "Laporan Stok", href: "/reports", icon: FileBarChart, adminOnly: false, group: "Laporan" },
-  { label: "Analitik", href: "/analytics", icon: BarChart3, adminOnly: false, group: "Laporan" },
-
   { label: "POS Retail", href: "/pos", icon: ReceiptText, adminOnly: true, group: "Penjualan" },
   { label: "Toko", href: "/stores", icon: Store, adminOnly: true, group: "Penjualan" },
   { label: "Invoice", href: "/invoices", icon: FileText, adminOnly: true, group: "Penjualan" },
   { label: "Surat", href: "/letters", icon: Mail, adminOnly: true, group: "Penjualan" },
+
+
+  { label: "Laporan Mingguan", href: "/weekly-report", icon: Sprout, adminOnly: false, group: "Laporan" },
+  { label: "Laporan Stok", href: "/reports", icon: FileBarChart, adminOnly: false, group: "Laporan" },
+  { label: "Analitik", href: "/analytics", icon: BarChart3, adminOnly: false, group: "Laporan" },
+
 
   { label: "Role & Akses", href: "/users", icon: Users, adminOnly: true, group: "Administrasi" },
   { label: "Log Audit", href: "/audit-log", icon: ShieldCheck, adminOnly: true, group: "Administrasi" },
