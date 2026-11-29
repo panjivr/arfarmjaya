@@ -18,6 +18,7 @@ import type {
   Distribution,
   Invoice,
   InvoiceInput,
+  InvoicePayment,
   OfficialLetter,
   LetterInput,
   ItemRequest,
@@ -296,6 +297,7 @@ type Actions = {
   createInvoice: (data: InvoiceInput) => { ok: boolean; message?: string; invoice?: Invoice };
   updateInvoice: (id: string, data: InvoiceInput) => { ok: boolean; message?: string; invoice?: Invoice };
   deleteInvoice: (id: string) => void;
+  addInvoicePayment: (id: string, payment: Omit<InvoicePayment, "id" | "recordedAt" | "recordedBy">) => { ok: boolean; message?: string };
   createLetter: (data: LetterInput) => { ok: boolean; message?: string; letter?: OfficialLetter };
   updateLetter: (id: string, data: LetterInput) => { ok: boolean; message?: string; letter?: OfficialLetter };
   deleteLetter: (id: string) => void;
@@ -659,6 +661,7 @@ export const useUiStore = create<State & Actions>()(
       updateInvoice: (id, data) => {
         const existing = get().invoices.find((x) => x.id === id);
         if (!existing) return { ok: false, message: "Invoice tidak ditemukan." };
+        if (existing.payments?.length) return { ok: false, message: "Invoice dengan pembayaran tercatat tidak dapat diubah. Dokumentasikan koreksi secara terpisah." };
         const store = get().stores.find((x) => x.id === data.storeId);
         if (!store) return { ok: false, message: "Toko tidak ditemukan." };
         const error = invoiceInputError(data);
@@ -677,8 +680,19 @@ export const useUiStore = create<State & Actions>()(
         get().audit("Ubah", "Invoice", `${number} · ${invoice.buyer}`);
         return { ok: true, invoice };
       },
+      addInvoicePayment: (id, payment) => {
+        const inv = get().invoices.find((x) => x.id === id);
+        if (!inv) return { ok: false, message: "Invoice tidak ditemukan." };
+        const paid = (inv.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
+        if (!Number.isSafeInteger(payment.amount) || payment.amount <= 0 || payment.amount > inv.total - paid || !/^\d{4}-\d{2}-\d{2}$/.test(payment.date) || !payment.reference.trim() || !payment.evidenceLocation.trim() || !payment.method.trim()) return { ok: false, message: "Periksa tanggal, nominal, metode, referensi dan lokasi bukti. Nominal tidak boleh melebihi sisa tagihan." };
+        const record = { ...payment, id: uid(), recordedAt: now(), recordedBy: get().user?.name ?? "Pengguna" };
+        set((s) => ({ invoices: s.invoices.map((x) => x.id === id ? { ...x, payments: [...(x.payments ?? []), record] } : x) }));
+        get().audit("Tambah pembayaran", "Invoice", `${inv.number} · ${payment.amount} · ${payment.reference}`);
+        return { ok: true };
+      },
       deleteInvoice: (id) => {
         const inv = get().invoices.find((x) => x.id === id);
+        if (inv?.payments?.length) return;
         set((s) => ({ invoices: s.invoices.filter((x) => x.id !== id) }));
         get().audit("Hapus", "Invoice", inv?.number ?? id);
       },
