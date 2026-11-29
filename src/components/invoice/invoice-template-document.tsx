@@ -4,6 +4,7 @@ import Image from "next/image";
 import { Store as StoreIcon, ShieldCheck } from "lucide-react";
 import React, { type CSSProperties, type ReactNode } from "react";
 import type { InvoiceData } from "./invoice-document";
+import { ReceiptSummary } from "./receipt-summary";
 import type { InvoiceDesign, InvoiceSeller } from "@/lib/types";
 import { INVOICE_FONTS, type InvoiceTemplate } from "@/lib/invoice-templates";
 import { invoiceLineTotal, invoiceInWords } from "@/lib/invoices";
@@ -24,7 +25,7 @@ function TemplateHeader({ store, invoice, design, template }: Omit<Props, "qr">)
     {v.storeAddress && store?.address && <p className="mt-2 whitespace-pre-line text-[10px] leading-relaxed" style={{ color: inverse ? c.headingText : c.muted }}>{store.address}</p>}
     {(v.storePhone && store?.phone || v.storeEmail && store?.email) && <p className="mt-1 text-[10px] leading-relaxed" style={{ color: inverse ? c.headingText : c.muted }}>{[v.storePhone && store?.phone && `Telp/WA: ${store.phone}`, v.storeEmail && store?.email].filter(Boolean).join(" · ")}</p>}
   </div>;
-  const title = (size = 28, inverse = false) => <div className="min-w-0 break-words" style={{ color: inverse ? c.headingText : c.heading }}><p className="font-bold leading-none tracking-wider" style={{ fontSize: size }}>INVOICE</p><p className="mt-2 text-[11px] tracking-normal">{invoice.number || "—"}</p></div>;
+  const title = (size = 28, inverse = false) => <div className="min-w-0 break-words" style={{ color: inverse ? c.headingText : c.heading }}><p className="font-bold leading-none tracking-wider" style={{ fontSize: size }}>{invoice.receipt ? "KUITANSI" : "INVOICE"}</p><p className="mt-2 text-[11px] tracking-normal">{invoice.receipt?.number ?? (invoice.number || "—")}</p></div>;
   const brand = <div className="flex min-w-0 items-center gap-4">{logo}{identity()}</div>;
   const rule = { borderColor: c.brand };
   let content: ReactNode;
@@ -37,7 +38,7 @@ function TemplateHeader({ store, invoice, design, template }: Omit<Props, "qr">)
     case "stacked": content = <div><div className="mb-5 border-b pb-3" style={{ borderColor: c.border }}>{title(40)}</div>{brand}</div>; break;
     case "corner": content = <div className="grid grid-cols-[1fr_1.4fr] items-start gap-8"><div>{title(42)}<div className="mt-5 h-1 w-16" style={{ background: c.brand }} /></div><div className="text-right"><div className="mb-3 flex justify-end">{logo}</div>{identity()}</div></div>; break;
     case "frame": content = <div className="border-2 p-5" style={rule}><div className="flex items-center justify-between gap-6">{brand}<div className="border-l pl-5 text-right" style={rule}>{title(26)}</div></div></div>; break;
-    case "ribbon": content = <div>{brand}<div className="mt-5 flex items-center justify-between gap-4 px-5 py-3" style={{ background: c.heading, color: c.headingText }}><p className="text-[22px] font-bold tracking-[0.2em]">INVOICE</p><p className="break-all text-[11px]">{invoice.number || "—"}</p></div></div>; break;
+    case "ribbon": content = <div>{brand}<div className="mt-5 flex items-center justify-between gap-4 px-5 py-3" style={{ background: c.heading, color: c.headingText }}><p className="text-[22px] font-bold tracking-[0.2em]">{invoice.receipt ? "KUITANSI" : "INVOICE"}</p><p className="break-all text-[11px]">{invoice.receipt?.number ?? (invoice.number || "—")}</p></div></div>; break;
     case "seal": content = <div className="text-center"><div className="flex justify-center">{logo}</div><div className="mx-auto mt-3 max-w-[85%]">{identity()}</div><div className="mx-auto my-4 w-20 border-t-2" style={rule} />{title(22)}</div>; break;
     case "mono": content = <div className="border-y-2 py-4" style={rule}><div className="flex items-start justify-between gap-8">{brand}<div className="text-right">{title(28)}<p className="mt-3 text-[10px]" style={{ color: c.muted }}>{formatDate(invoice.date)}</p></div></div></div>; break;
     case "docket": content = <div><div className="mx-auto max-w-[75%] text-center"><div className="mb-2 flex justify-center">{logo}</div>{identity()}</div><div className="mt-4 border-y border-dashed py-3 text-center" style={rule}>{title(25)}</div></div>; break;
@@ -51,15 +52,15 @@ function TemplateHeader({ store, invoice, design, template }: Omit<Props, "qr">)
 
 export function InvoiceTemplateDocument({ store, invoice, design, template: t, qr, id }: Props) {
   const c = design.colors, v = design.visible;
-  const sig = invoice.signature;
+  const sig = invoice.receipt ? undefined : invoice.signature;
   const pad = t.density === "compact" ? 5 : t.density === "airy" ? 8 : 6;
   const cell: CSSProperties = { padding: `${pad}px 7px`, borderBottom: t.table === "clean" ? "none" : `1px solid ${c.border}`, ...(t.table === "grid" ? { border: `1px solid ${c.border}` } : {}) };
   const headCell = { ...cell, borderBottom: `2px solid ${c.brand}` };
   const phone = invoice.buyerPhone?.trim();
   const factRows = [["Nomor invoice", invoice.number || "—"], ["Tanggal", formatDate(invoice.date)], ...(v.dueDate && invoice.dueDate ? [["Jatuh tempo", formatDate(invoice.dueDate)]] : [])];
   const facts = t.metadata === "strip" ? <dl className="grid grid-cols-3 gap-5">{factRows.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-[9px] uppercase tracking-wide" style={{ color: c.muted }}>{label}</dt><dd className="mt-1 break-words text-[11px] font-semibold" style={{ color: c.detail }}>{value}</dd></div>)}</dl> : <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2 text-[10px]">{factRows.map(([label, value]) => <div key={label} className="contents"><dt style={{ color: c.muted }}>{label}</dt><dd className="break-all text-right font-medium" style={{ color: c.detail }}>{value}</dd></div>)}</dl>;
-  const buyer = <div className="min-w-0 text-[11px]"><p className="mb-2 text-[9px] font-bold uppercase tracking-wider" style={{ color: c.muted }}>Ditagihkan kepada</p><p className="break-words text-[14px] font-bold" style={{ color: c.detail }}>{invoice.buyer || "—"}</p>{v.buyerAddress && invoice.buyerAddress && <p className="mt-1 whitespace-pre-line break-words leading-relaxed" style={{ color: c.detail }}>{invoice.buyerAddress}</p>}{v.buyerPhone && phone && phone !== "-" && <p className="mt-1 break-words" style={{ color: c.muted }}>Telp/WA: {phone}</p>}</div>;
-  const payment = v.payment && (store?.paymentMethod || store?.bankInfo) ? <div className="min-w-0 text-[10px] leading-relaxed"><p className="mb-1 font-bold uppercase tracking-wide" style={{ color: c.brand }}>Informasi pembayaran</p>{store.paymentMethod && <p>Metode: {store.paymentMethod}</p>}{store.bankInfo && <p className="whitespace-pre-line break-words" style={{ color: c.detail }}>{store.bankInfo}</p>}</div> : null;
+  const buyer = <div className="min-w-0 text-[11px]"><p className="mb-2 text-[9px] font-bold uppercase tracking-wider" style={{ color: c.muted }}>{invoice.receipt ? "Diterima dari" : "Ditagihkan kepada"}</p><p className="break-words text-[14px] font-bold" style={{ color: c.detail }}>{invoice.buyer || "—"}</p>{v.buyerAddress && invoice.buyerAddress && <p className="mt-1 whitespace-pre-line break-words leading-relaxed" style={{ color: c.detail }}>{invoice.buyerAddress}</p>}{v.buyerPhone && phone && phone !== "-" && <p className="mt-1 break-words" style={{ color: c.muted }}>Telp/WA: {phone}</p>}</div>;
+  const payment = !invoice.receipt && v.payment && (store?.paymentMethod || store?.bankInfo) ? <div className="min-w-0 text-[10px] leading-relaxed"><p className="mb-1 font-bold uppercase tracking-wide" style={{ color: c.brand }}>Informasi pembayaran</p>{store.paymentMethod && <p>Metode: {store.paymentMethod}</p>}{store.bankInfo && <p className="whitespace-pre-line break-words" style={{ color: c.detail }}>{store.bankInfo}</p>}</div> : null;
   const note = v.note && invoice.note ? <div className="min-w-0 text-[10px] leading-relaxed"><p className="mb-1 font-bold" style={{ color: c.brand }}>Catatan</p><p className="whitespace-pre-line break-words" style={{ color: c.muted }}>{invoice.note}</p></div> : null;
   const signature = (v.signature || sig) ? <div className="it-signature w-[220px] shrink-0 text-center text-[10px]"><p style={{ color: c.muted }}>Hormat kami,</p>{sig ? <div className="mt-2 flex items-center justify-center gap-3 text-left">
     {qr && <Image src={qr} alt={`QR verifikasi ${sig.code}`} width={76} height={76} className="shrink-0" style={{ imageRendering: "pixelated", width: 76, height: 76 }} unoptimized />}
@@ -96,7 +97,8 @@ export function InvoiceTemplateDocument({ store, invoice, design, template: t, q
       <section className={`invoice-totals mt-5 it-totals-${t.totals}`} style={{ breakInside: "avoid", ...(t.totals === "right" || t.totals === "box" ? { width: "48%", marginLeft: "auto" } : t.totals === "left" ? { width: "48%" } : {}) }}>
         {t.totals === "split" ? <div className="grid grid-cols-2 gap-6"><div className="px-1">{totalRows}</div><div>{totalBar}</div></div> : <div className={t.totals === "box" ? "overflow-hidden rounded-lg border" : ""} style={{ borderColor: c.border }}><div className={t.totals === "box" ? "p-4" : "pb-3"}>{totalRows}</div>{totalBar}</div>}
       </section>
-      {v.terbilang && <p className={`mt-4 text-[10px] italic ${t.closing === "center" ? "text-center" : ""}`} style={{ color: c.muted }}><strong className="not-italic">Terbilang: </strong>{invoiceInWords(invoice.total)}</p>}
+      {invoice.receipt && <ReceiptSummary receipt={invoice.receipt} colors={c} />}
+      {v.terbilang && <p className={`mt-4 text-[10px] italic ${t.closing === "center" ? "text-center" : ""}`} style={{ color: c.muted }}><strong className="not-italic">{invoice.receipt ? "Terbilang nilai invoice: " : "Terbilang: "}</strong>{invoiceInWords(invoice.total)}</p>}
       <div className="it-ending" style={{ breakInside: "avoid" }}>
       <section className={`invoice-closing mt-5 flex gap-5 it-closing-${t.closing} ${t.closing === "center" ? "flex-col items-center text-center" : t.closing === "stacked" ? "flex-col items-start" : t.closing === "reverse" ? "flex-row-reverse items-start justify-between" : "items-start justify-between"}`} style={{ breakInside: "avoid" }}>
         <div className={`min-w-0 ${closingGrid ? "grid w-full grid-cols-2 gap-5 text-left" : "space-y-3"} ${t.closing === "center" ? "max-w-[85%]" : "flex-1"}`}>{t.flow !== "payment-first" && payment}{note}</div>{signature}
