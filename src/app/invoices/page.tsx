@@ -19,6 +19,7 @@ import { applyInvoiceTemplate, getInvoiceTemplate, INVOICE_TEMPLATES } from "@/l
 import { resolveInvoiceDesign, snapshotInvoiceSeller } from "@/lib/invoice-design";
 import { invoiceInputError, invoiceLineTotal, invoiceTotals, suggestInvoiceNumber } from "@/lib/invoices";
 import { buildInvoiceSignature } from "@/lib/invoice-sign";
+import { decodeAiInvoiceDraft } from "@/lib/ai-invoice-draft";
 import type { Invoice, InvoiceLine, InvoicePayment, InvoiceSignature, InvoiceSeller } from "@/lib/types";
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -81,6 +82,34 @@ export default function InvoicesPage() {
       setStoreId(stores[0].id);
     }
   }, [stores, storeId]);
+
+  // Draft AI only fills the form. It never saves or marks a payment as received.
+  useEffect(() => {
+    const match = window.location.hash.match(/^#ai-invoice=([A-Za-z0-9_-]+)$/);
+    if (!match || !stores.length) return;
+    try {
+      const draft = decodeAiInvoiceDraft(match[1]);
+      if (!stores.some((item) => item.id === draft.storeId)) return;
+      setStoreId(draft.storeId);
+      setBuyer(draft.buyer);
+      setBuyerPhone(draft.buyerPhone ?? "");
+      setBuyerAddress(draft.buyerAddress ?? "");
+      setDate(draft.date);
+      setDueDate(draft.dueDate ?? "");
+      setLines(draft.lines);
+      setShipping(draft.shipping);
+      setDiscount(draft.discount);
+      setNoteOverride(draft.note ?? null);
+      setSavedSeller(undefined);
+      setEditingId(null);
+      setNumberOverride("");
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      toast.info("Draft dari AI sudah diisi. Periksa seluruh data sebelum menyimpan.");
+    } catch {
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      toast.error("Draft AI tidak valid. Minta AI membuat ulang tautannya.");
+    }
+  }, [stores]);
 
   const [printTarget, setPrintTarget] = useState<{ store?: InvoiceSeller; data: InvoiceData } | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<{ invoice: Invoice; payment: InvoicePayment; index: number } | null>(null);
