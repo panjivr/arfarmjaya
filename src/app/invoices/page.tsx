@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { createPortal } from "react-dom";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { FileText, Pencil, Plus, Printer, Save, ShieldCheck, Trash2, X } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
 import { useMobileActions } from "@/components/shell/mobile-actions";
@@ -84,12 +84,20 @@ export default function InvoicesPage() {
   }, [stores, storeId]);
 
   // Draft AI only fills the form. It never saves or marks a payment as received.
-  useEffect(() => {
+  // The draft link can arrive three ways: a fresh page load, a same-page
+  // navigation where only the #hash changes (no remount, stores unchanged),
+  // or before sign-in (the login screen preserves the hash). Handle all of
+  // them: run on mount and whenever stores change, and also listen for
+  // hashchange so a link opened while this page is already mounted applies
+  // immediately instead of needing a manual reload.
+  const applyAiDraft = useCallback(() => {
     const match = window.location.hash.match(/^#ai-invoice=([A-Za-z0-9_-]+)$/);
-    if (!match || !stores.length) return;
+    if (!match) return;
+    const currentStores = useUiStore.getState().stores;
+    if (!currentStores.length) return; // data belum siap; hash dipertahankan dan dicoba lagi saat stores berubah
     try {
       const draft = decodeAiInvoiceDraft(match[1]);
-      if (!stores.some((item) => item.id === draft.storeId)) return;
+      if (!currentStores.some((item) => item.id === draft.storeId)) return; // toko belum termuat; jangan jatuhkan draft
       setStoreId(draft.storeId);
       setBuyer(draft.buyer);
       setBuyerPhone(draft.buyerPhone ?? "");
@@ -109,7 +117,16 @@ export default function InvoicesPage() {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       toast.error("Draft AI tidak valid. Minta AI membuat ulang tautannya.");
     }
-  }, [stores]);
+  }, []);
+
+  useEffect(() => {
+    applyAiDraft();
+  }, [stores, applyAiDraft]);
+
+  useEffect(() => {
+    window.addEventListener("hashchange", applyAiDraft);
+    return () => window.removeEventListener("hashchange", applyAiDraft);
+  }, [applyAiDraft]);
 
   const [printTarget, setPrintTarget] = useState<{ store?: InvoiceSeller; data: InvoiceData } | null>(null);
   const [receiptTarget, setReceiptTarget] = useState<{ invoice: Invoice; payment: InvoicePayment; index: number } | null>(null);
