@@ -9,10 +9,10 @@ import { useUiStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 // Prioritas destinasi utama untuk bilah bawah; yang tak bisa diakses dilewati.
-const PRIORITY = ["/weekly-report", "/inventory", "/transactions", "/pos", "/invoices", "/reports", "/gudang", "/reporting", "/purchase"];
+const PRIORITY = ["/invoices", "/stores", "/weekly-report", "/letters", "/pos", "/reports"];
 
 const SHORT: Record<string, string> = {
-  "/dashboard": "Dasbor",
+  "/dashboard": "Beranda",
   "/gudang": "Gudang",
   "/reporting": "Laporan",
   "/weekly-report": "Laporan",
