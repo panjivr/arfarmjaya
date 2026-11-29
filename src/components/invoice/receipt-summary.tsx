@@ -1,0 +1,24 @@
+import React from "react";
+import type { InvoiceColors } from "@/lib/types";
+import { currency, formatDate, formatDateTime } from "@/lib/utils";
+
+export type ReceiptDetails = { number: string; date: string; paidAt?: string; method: string; reference: string; amount: number; paidToDate: number; balance: number };
+
+/** Data pembayaran yang benar-benar tercatat; tidak memakai tanda tangan invoice. */
+export function ReceiptSummary({ receipt, colors }: { receipt: ReceiptDetails; colors: InvoiceColors }) {
+  return <section className="mt-5 border" style={{ borderColor: colors.border, breakInside: "avoid" }}>
+    <h3 className="px-3 py-2 text-[11px] font-bold uppercase tracking-wide" style={{ background: colors.tableHeader, color: colors.tableHeaderText }}>Rincian pembayaran</h3>
+    <div className="grid grid-cols-2 gap-x-6 gap-y-2 p-3 text-[11px]" style={{ color: colors.detail }}>
+      <p>No. kuitansi<br /><strong className="break-all">{receipt.number}</strong></p>
+      <p>Tanggal dan waktu pembayaran<br /><strong>{receipt.paidAt ? formatDateTime(receipt.paidAt) : formatDate(receipt.date)}</strong></p>
+      <p>Metode pembayaran<br /><strong>{receipt.method}</strong></p>
+      <p>Referensi transaksi<br /><strong className="break-all">{receipt.reference}</strong></p>
+    </div>
+    <div className="border-t px-3 py-2 text-[11px]" style={{ borderColor: colors.border }}>
+      <div className="flex justify-between gap-4 py-1"><span>Jumlah pembayaran ini</span><strong>{currency.format(receipt.amount)}</strong></div>
+      <div className="flex justify-between gap-4 py-1"><span>Total diterima sampai pembayaran ini</span><strong>{currency.format(receipt.paidToDate)}</strong></div>
+      <div className="flex justify-between gap-4 py-1"><span>Sisa tagihan setelah pembayaran ini</span><strong>{currency.format(receipt.balance)}</strong></div>
+    </div>
+    <p className="px-3 pb-3 text-[9px]" style={{ color: colors.muted }}>Kuitansi ini diterbitkan berdasarkan catatan penerima. Simpan juga bukti transaksi asli.</p>
+  </section>;
+}
