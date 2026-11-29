@@ -100,6 +100,16 @@ export default function InvoicesPage() {
     }
   }, [stores, storeId]);
 
+  // A dashboard shortcut selects a shop once without changing invoice data.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const requestedStore = url.searchParams.get("store");
+    if (!requestedStore || !stores.some((item) => item.id === requestedStore)) return;
+    setStoreId(requestedStore);
+    url.searchParams.delete("store");
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }, [stores]);
+
   // Draft AI only fills the form. It never saves or marks a payment as received.
   // The draft link can arrive three ways: a fresh page load, a same-page
   // navigation where only the #hash changes (no remount, stores unchanged),
