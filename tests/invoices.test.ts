@@ -73,3 +73,17 @@ test("store actions preserve complete invoices through save, workspace JSON roun
   const workspace = parseWorkspace(JSON.parse(JSON.stringify({ products: [], movements: [], settings: useUiStore.getState().settings, stores: useUiStore.getState().stores, invoices: useUiStore.getState().invoices })));
   assert.deepEqual(workspace.invoices, JSON.parse(JSON.stringify(useUiStore.getState().invoices)));
 });
+
+test("payment records require evidence references, retain installments and protect invoice", () => {
+  useUiStore.setState({ stores: [seller], invoices: [] });
+  const invoice = useUiStore.getState().createInvoice(input).invoice!;
+  const payment = { date: "2026-11-30", amount: 100000, method: "Transfer", reference: "TRX-1", evidenceLocation: "Arsip A" };
+  assert.equal(useUiStore.getState().addInvoicePayment(invoice.id, { ...payment, evidenceLocation: "" }).ok, false);
+  assert.equal(useUiStore.getState().addInvoicePayment(invoice.id, payment).ok, true);
+  assert.equal(useUiStore.getState().addInvoicePayment(invoice.id, { ...payment, amount: invoice.total }).ok, false);
+  assert.equal(useUiStore.getState().addInvoicePayment(invoice.id, { ...payment, amount: invoice.total - payment.amount }).ok, true);
+  assert.equal(useUiStore.getState().updateInvoice(invoice.id, input).ok, false);
+  useUiStore.getState().deleteInvoice(invoice.id);
+  assert.equal(useUiStore.getState().invoices[0].payments?.length, 2);
+  assert.equal(JSON.parse(JSON.stringify(useUiStore.getState().invoices))[0].payments[0].reference, "TRX-1");
+});
