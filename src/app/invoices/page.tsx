@@ -19,7 +19,7 @@ import { applyInvoiceTemplate, getInvoiceTemplate, INVOICE_TEMPLATES } from "@/l
 import { resolveInvoiceDesign, snapshotInvoiceSeller } from "@/lib/invoice-design";
 import { invoiceInputError, invoiceLineTotal, invoiceTotals, suggestInvoiceNumber } from "@/lib/invoices";
 import { buildInvoiceSignature } from "@/lib/invoice-sign";
-import type { Invoice, InvoiceLine, InvoiceSignature, InvoiceSeller } from "@/lib/types";
+import type { Invoice, InvoiceLine, InvoicePayment, InvoiceSignature, InvoiceSeller } from "@/lib/types";
 
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
@@ -49,6 +49,9 @@ export default function InvoicesPage() {
   const updateInvoice = useUiStore((s) => s.updateInvoice);
   const deleteInvoice = useUiStore((s) => s.deleteInvoice);
   const updateStore = useUiStore((s) => s.updateStore);
+  const addInvoicePayment = useUiStore((s) => s.addInvoicePayment);
+  const [paymentInvoice, setPaymentInvoice] = useState<string | null>(null);
+  const [payment, setPayment] = useState({ date: today(), amount: "", method: "Transfer", reference: "", evidenceLocation: "" });
 
   const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
   const [buyer, setBuyer] = useState("");
@@ -80,6 +83,7 @@ export default function InvoicesPage() {
   }, [stores, storeId]);
 
   const [printTarget, setPrintTarget] = useState<{ store?: InvoiceSeller; data: InvoiceData } | null>(null);
+  const [receiptTarget, setReceiptTarget] = useState<{ invoice: Invoice; payment: InvoicePayment; index: number } | null>(null);
 
   const store = stores.find((s) => s.id === storeId);
   const seller = savedSeller ?? store;
@@ -247,6 +251,7 @@ export default function InvoicesPage() {
   function printData(data: InvoiceData, s?: InvoiceSeller) {
     const error = invoiceInputError({ ...data, storeId: storeId || "print" });
     if (error) return toast.error(error);
+    setReceiptTarget(null);
     setPrintTarget({ store: s, data });
     const fileName = documentFileName([s?.name, data.number, data.buyer], "Invoice");
     setTimeout(async () => {
@@ -265,6 +270,22 @@ export default function InvoicesPage() {
       } catch {
         toast.error("Gambar invoice belum berhasil dimuat. Periksa logo dan coba cetak lagi.");
       }
+    }, 100);
+  }
+
+  function printReceipt(invoice: Invoice, payment: InvoicePayment, index: number) {
+    setPrintTarget(null);
+    setReceiptTarget({ invoice, payment, index });
+    setTimeout(() => {
+      const style = document.createElement("style");
+      style.media = "print";
+      style.textContent = "@page { size: A4 portrait; margin: 15mm; }";
+      document.head.appendChild(style);
+      document.body.classList.add("printing-invoice");
+      const cleanup = () => { document.body.classList.remove("printing-invoice"); style.remove(); };
+      window.addEventListener("afterprint", cleanup, { once: true });
+      printNamed(documentFileName([invoice.number, String(index + 1)], "Kuitansi"));
+      window.setTimeout(cleanup, 60_000);
     }, 100);
   }
 
@@ -536,10 +557,23 @@ export default function InvoicesPage() {
                         <ShieldCheck className="h-3 w-3" /> TTE {inv.signature.code}
                       </p>
                     )}
+                    <div className="mt-3 rounded-xl border border-border p-3 text-sm">
+                      <p className="font-semibold">Pembayaran tercatat: {currency.format((inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0))} / {currency.format(inv.total)}</p>
+                      <p className="text-xs text-muted">{!(inv.payments?.length) ? "Belum ada pembayaran dicatat" : (inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0) >= inv.total ? "Lunas menurut catatan — periksa bukti" : "Pembayaran sebagian"}</p>
+                      {(inv.payments ?? []).map((item, index) => <div key={item.id} className="mt-2 border-t border-border pt-2 text-xs"><p>{item.date} · {currency.format(item.amount)} · {item.method}</p><p>Referensi: {item.reference}</p><p className="break-all">Lokasi bukti: {item.evidenceLocation}</p><p className="text-muted">Dicatat {item.recordedBy} · {item.recordedAt}</p><Button variant="secondary" className="mt-2 h-8" onClick={() => printReceipt(inv, item, index)}><Printer className="h-4 w-4" /> Cetak kuitansi / PDF</Button></div>)}
+                      {paymentInvoice === inv.id ? <div className="mt-3 grid gap-2">
+                        <Field label="Tanggal pembayaran"><Input type="date" value={payment.date} onChange={(e) => setPayment({ ...payment, date: e.target.value })} /></Field>
+                        <Field label="Nominal diterima (Rp)"><Input type="number" min="1" step="1" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} /></Field>
+                        <Field label="Metode"><Select value={payment.method} onChange={(e) => setPayment({ ...payment, method: e.target.value })}><option>Transfer</option><option>Tunai</option><option>QRIS</option><option>Lainnya</option></Select></Field>
+                        <Field label="Nomor transaksi atau kuitansi"><Input value={payment.reference} onChange={(e) => setPayment({ ...payment, reference: e.target.value })} /></Field>
+                        <Field label="Lokasi bukti asli" hint="Tulis lokasi arsip atau tautan penyimpanan yang aksesnya dibatasi. File tidak diunggah ke aplikasi ini."><Input value={payment.evidenceLocation} onChange={(e) => setPayment({ ...payment, evidenceLocation: e.target.value })} /></Field>
+                        <div className="flex gap-2"><Button onClick={() => { const result = addInvoicePayment(inv.id, { ...payment, amount: Number(payment.amount) }); if (!result.ok) return toast.error(result.message ?? "Gagal mencatat pembayaran."); toast.success("Pembayaran dicatat. Simpan bukti asli dengan aman."); setPaymentInvoice(null); setPayment({ date: today(), amount: "", method: "Transfer", reference: "", evidenceLocation: "" }); }}>Simpan catatan</Button><Button variant="secondary" onClick={() => setPaymentInvoice(null)}>Batal</Button></div>
+                      </div> : <Button variant="secondary" className="mt-2 h-8" onClick={() => setPaymentInvoice(inv.id)}>Catat pembayaran</Button>}
+                    </div>
                     <div className="mt-3 flex justify-end gap-1">
-                      <Button variant="secondary" className="h-8" onClick={() => startEdit(inv)}><Pencil className="h-4 w-4" /> Edit</Button>
+                      <Button variant="secondary" className="h-8" disabled={Boolean(inv.payments?.length)} onClick={() => startEdit(inv)}><Pencil className="h-4 w-4" /> Edit</Button>
                       <Button variant="secondary" className="h-8" onClick={() => printData(inv, inv.seller ?? s)}><Printer className="h-4 w-4" /> Cetak</Button>
-                      <Button variant="ghost" className="h-8 w-8 px-0 text-danger" aria-label="Hapus" onClick={() => { if (confirm(`Hapus invoice ${inv.number}?`)) { deleteInvoice(inv.id); toast.success("Invoice dihapus."); if (editingId === inv.id) resetForm(); } }}><Trash2 className="h-4 w-4" /></Button>
+                      <Button variant="ghost" className="h-8 w-8 px-0 text-danger" disabled={Boolean(inv.payments?.length)} aria-label="Hapus" onClick={() => { if (confirm(`Hapus invoice ${inv.number}?`)) { deleteInvoice(inv.id); toast.success("Invoice dihapus."); if (editingId === inv.id) resetForm(); } }}><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </CardContent>
                 </Card>
@@ -549,6 +583,23 @@ export default function InvoicesPage() {
         )}
       </div>
 
+      {receiptTarget && typeof document !== "undefined" && createPortal(
+        <div id="print-area" style={{ background: "white", color: "#111", padding: "24px", fontFamily: "Arial, sans-serif" }}>
+          <div style={{ borderBottom: "2px solid #111", paddingBottom: "16px", marginBottom: "24px" }}><h1 style={{ fontSize: "24px", margin: 0 }}>KUITANSI PEMBAYARAN</h1><p>{receiptTarget.invoice.storeName}</p></div>
+          <p>No. kuitansi: KW-{receiptTarget.invoice.number}-{receiptTarget.index + 1}</p>
+          <p>Untuk invoice: {receiptTarget.invoice.number} · {receiptTarget.invoice.date}</p>
+          <p>Telah diterima dari: <strong>{receiptTarget.invoice.buyer}</strong></p>
+          <p>Jumlah diterima: <strong>{currency.format(receiptTarget.payment.amount)}</strong></p>
+          <p>Tanggal pembayaran: {receiptTarget.payment.date}</p>
+          <p>Metode: {receiptTarget.payment.method}</p>
+          <p>Referensi transaksi / kuitansi: {receiptTarget.payment.reference}</p>
+          <p>Nilai invoice: {currency.format(receiptTarget.invoice.total)}</p>
+          <p>Total diterima sampai pembayaran ini: {currency.format((receiptTarget.invoice.payments ?? []).slice(0, receiptTarget.index + 1).reduce((sum, item) => sum + item.amount, 0))}</p>
+          <p>Sisa setelah pembayaran ini: {currency.format(receiptTarget.invoice.total - (receiptTarget.invoice.payments ?? []).slice(0, receiptTarget.index + 1).reduce((sum, item) => sum + item.amount, 0))}</p>
+          <p style={{ marginTop: "42px", textAlign: "right" }}>Penerima pembayaran,<br /><br /><br />(........................................)</p>
+          <p style={{ fontSize: "11px", marginTop: "32px", color: "#555" }}>Kuitansi diterbitkan berdasarkan catatan penerima. Simpan bukti transaksi asli dan dokumen pendukung bersama invoice.</p>
+        </div>, document.body
+      )}
       {/* Print area */}
       {printTarget && typeof document !== "undefined" && createPortal(
         <div id="print-area">
