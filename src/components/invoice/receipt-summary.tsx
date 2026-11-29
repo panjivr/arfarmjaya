@@ -12,7 +12,6 @@ export function ReceiptSummary({ receipt, colors }: { receipt: ReceiptDetails; c
       <p>No. kuitansi<br /><strong className="break-all">{receipt.number}</strong></p>
       <p>Tanggal dan waktu pembayaran<br /><strong>{receipt.paidAt ? formatDateTime(receipt.paidAt) : formatDate(receipt.date)}</strong></p>
       <p>Metode pembayaran<br /><strong>{receipt.method}</strong></p>
-      <p>Referensi transaksi<br /><strong className="break-all">{receipt.reference}</strong></p>
     </div>
     <div className="border-t px-3 py-2 text-[11px]" style={{ borderColor: colors.border }}>
       <div className="flex justify-between gap-4 py-1"><span>Jumlah pembayaran ini</span><strong>{currency.format(receipt.amount)}</strong></div>

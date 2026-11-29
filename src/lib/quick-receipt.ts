@@ -7,5 +7,5 @@ export function quickReceiptPayment(invoice: Invoice, localTime: string): Omit<I
   const date = new Date(localTime);
   const validLocal = `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}T${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
   if (validLocal !== localTime) throw new Error("Tanggal dan waktu pembayaran tidak valid.");
-  return { date: localTime.slice(0, 10), paidAt: date.toISOString(), amount, method: "Tidak dicatat", reference: "Tidak dicatat", evidenceLocation: "Belum dicatat" };
+  return { date: localTime.slice(0, 10), paidAt: date.toISOString(), amount, method: "Transfer", reference: "Tidak dicatat", evidenceLocation: "Belum dicatat" };
 }
