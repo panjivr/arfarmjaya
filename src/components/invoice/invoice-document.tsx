@@ -7,6 +7,7 @@ import { ShieldCheck, Store as StoreIcon } from "lucide-react";
 import type { InvoiceLine, InvoiceSignature, InvoiceSeller } from "@/lib/types";
 import { resolveInvoiceDesign } from "@/lib/invoice-design";
 import { InvoiceTemplateDocument } from "./invoice-template-document";
+import { ReceiptSummary, type ReceiptDetails } from "./receipt-summary";
 import { getInvoiceTemplate } from "@/lib/invoice-templates";
 import { invoiceInWords as terbilang, invoiceLineTotal } from "@/lib/invoices";
 import { invoiceQrPayload } from "@/lib/invoice-sign";
@@ -26,6 +27,7 @@ export type InvoiceData = {
   total: number;
   note?: string;
   signature?: InvoiceSignature;
+  receipt?: ReceiptDetails;
 };
 
 /** QR verifikasi sebagai data URL (GIF) — dibuat sinkron, aman untuk cetak. */
@@ -48,7 +50,7 @@ export function InvoiceDocument({ store, invoice, id }: { store?: InvoiceSeller;
   const design = resolveInvoiceDesign(store);
   const { colors: c, visible: v, logoWidth, layout } = design;
   const template = getInvoiceTemplate(design.templateId);
-  const sig = invoice.signature;
+  const sig = invoice.receipt ? undefined : invoice.signature;
   const qr = useInvoiceQr(sig ? invoiceQrPayload({ ...invoice, storeName: store?.name ?? "" }, sig) : null);
   const phone = invoice.buyerPhone?.trim();
   const columns = 3 + Number(v.rowNumber) + Number(v.unit) + Number(v.price) + Number(Boolean(v.description));
@@ -73,14 +75,14 @@ export function InvoiceDocument({ store, invoice, id }: { store?: InvoiceSeller;
             {v.storeAddress && store?.address && <p className="mt-1 whitespace-pre-line break-words text-[11px]" style={{ color: c.muted }}>{store.address}</p>}
             {contact && <p className="mt-1 break-words text-[11px]" style={{ color: c.muted }}>{contact}</p>}
           </div>
-          {layout === "modern" && <p className="shrink-0 text-[24px] font-extrabold tracking-wide" style={{ color: c.heading }}>INVOICE</p>}
+          {layout === "modern" && <p className="shrink-0 text-[24px] font-extrabold tracking-wide" style={{ color: c.heading }}>{invoice.receipt ? "KUITANSI" : "INVOICE"}</p>}
         </header>
-        {layout === "classic" && <h2 className="mt-1 py-1.5 text-center text-[16px] font-bold tracking-[0.15em]" style={{ background: c.heading, color: c.headingText }}>INVOICE</h2>}
+        {layout === "classic" && <h2 className="mt-1 py-1.5 text-center text-[16px] font-bold tracking-[0.15em]" style={{ background: c.heading, color: c.headingText }}>{invoice.receipt ? "KUITANSI PEMBAYARAN" : "INVOICE"}</h2>}
 
         <section className="invoice-metadata my-5 grid grid-cols-2 gap-x-8 gap-y-2 text-[11px]">
           <div className="grid grid-cols-[85px_1fr] gap-x-2 gap-y-1.5">
             <span style={{ color: c.muted }}>No. invoice</span><strong className="break-all" style={detail}>{invoice.number || "—"}</strong>
-            <span style={{ color: c.muted }}>Kepada</span><strong className="break-words" style={detail}>{invoice.buyer || "—"}</strong>
+            <span style={{ color: c.muted }}>{invoice.receipt ? "Diterima dari" : "Kepada"}</span><strong className="break-words" style={detail}>{invoice.buyer || "—"}</strong>
             {v.buyerAddress && invoice.buyerAddress && <><span style={{ color: c.muted }}>Alamat</span><span className="whitespace-pre-line break-words" style={detail}>{invoice.buyerAddress}</span></>}
           </div>
           <div className="grid grid-cols-[85px_1fr] content-start gap-x-2 gap-y-1.5">
@@ -123,11 +125,12 @@ export function InvoiceDocument({ store, invoice, id }: { store?: InvoiceSeller;
           {(v.discount || (invoice.discount ?? 0) > 0) && <div className="flex justify-between gap-3 border-x border-b px-2 py-1.5" style={{ borderColor: c.border }}><span>Diskon</span><span style={detail}>{invoice.discount ? `− ${currency.format(invoice.discount)}` : currency.format(0)}</span></div>}
           <div className="flex items-center justify-between gap-3 px-2 py-2 text-[12px] font-bold" style={{ background: c.total, color: c.totalText }}><span>TOTAL TAGIHAN</span><span>{currency.format(invoice.total)}</span></div>
         </div>
-        {v.terbilang && <p className="mt-3 text-[11px] italic" style={{ color: c.muted }}><strong className="not-italic">Terbilang: </strong>{terbilang(invoice.total)}</p>}
+        {invoice.receipt && <ReceiptSummary receipt={invoice.receipt} colors={c} />}
+        {v.terbilang && <p className="mt-3 text-[11px] italic" style={{ color: c.muted }}><strong className="not-italic">{invoice.receipt ? "Terbilang nilai invoice: " : "Terbilang: "}</strong>{terbilang(invoice.total)}</p>}
 
         <section className="invoice-closing mt-6 flex items-start justify-between gap-8 text-[11px]" style={{ breakInside: "avoid" }}>
           <div className="min-w-0 flex-1 space-y-3">
-            {v.payment && (store?.paymentMethod || store?.bankInfo) && <div><p className="mb-1 font-bold" style={{ color: c.brand }}>Informasi pembayaran</p>{store.paymentMethod && <p>Metode: {store.paymentMethod}</p>}{store.bankInfo && <p className="whitespace-pre-line break-words" style={detail}>{store.bankInfo}</p>}</div>}
+            {!invoice.receipt && v.payment && (store?.paymentMethod || store?.bankInfo) && <div><p className="mb-1 font-bold" style={{ color: c.brand }}>Informasi pembayaran</p>{store.paymentMethod && <p>Metode: {store.paymentMethod}</p>}{store.bankInfo && <p className="whitespace-pre-line break-words" style={detail}>{store.bankInfo}</p>}</div>}
             {v.note && invoice.note && <div><p className="mb-1 font-bold">Catatan</p><p className="whitespace-pre-line break-words" style={{ color: c.muted }}>{invoice.note}</p></div>}
           </div>
           {(v.signature || sig) && <div className="w-[200px] shrink-0 text-center">
