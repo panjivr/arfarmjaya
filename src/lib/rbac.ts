@@ -1,3 +1,5 @@
+import { isTemporarilyHidden } from "./hidden-modules";
+
 // ── RBAC: sumber tunggal peran, izin, dan akses rute ───────────────────────
 // Dipakai bersama oleh middleware (proteksi rute server-side), route handler
 // API (verifikasi izin), dan klien (filter menu + redirect). Jangan hardcode
@@ -8,9 +10,9 @@ export type AppRole = "ADMIN_UTAMA" | "STAFF_GUDANG" | "STAFF_REPORTING";
 export const APP_ROLES: AppRole[] = ["ADMIN_UTAMA", "STAFF_GUDANG", "STAFF_REPORTING"];
 
 export const ROLE_META: Record<AppRole, { label: string; workspace: string; home: string }> = {
-  ADMIN_UTAMA: { label: "Admin Utama", workspace: "Akses penuh", home: "/dashboard" },
-  STAFF_GUDANG: { label: "Staff Gudang", workspace: "Inventori & Gudang", home: "/gudang" },
-  STAFF_REPORTING: { label: "Staff Reporting", workspace: "Laporan & Rekap", home: "/reporting" },
+  ADMIN_UTAMA: { label: "Admin Utama", workspace: "Akses penuh", home: "/invoices" },
+  STAFF_GUDANG: { label: "Staff Gudang", workspace: "Inventori & Gudang", home: "/akses-ditangguhkan" },
+  STAFF_REPORTING: { label: "Staff Reporting", workspace: "Laporan & Rekap", home: "/weekly-report" },
 };
 
 export function isAppRole(v: unknown): v is AppRole {
@@ -20,7 +22,7 @@ export function roleLabel(role: AppRole): string {
   return ROLE_META[role]?.label ?? role;
 }
 export function roleHome(role: AppRole): string {
-  return ROLE_META[role]?.home ?? "/reporting";
+  return ROLE_META[role]?.home ?? "/akses-ditangguhkan";
 }
 
 // ── Izin granular ──────────────────────────────────────────────────────────
@@ -59,9 +61,10 @@ const ROLE_ROUTES: Record<AppRole, string[]> = {
 
 // Rute yang boleh diakses semua user login (mis. notifikasi ringan). Sengaja
 // minimal; halaman administrasi TIDAK termasuk.
-const COMMON_ROUTES = ["/notifications"];
+const COMMON_ROUTES = ["/notifications", "/akses-ditangguhkan"];
 
 export function canAccessPath(role: AppRole, pathname: string): boolean {
+  if (isTemporarilyHidden(pathname)) return false;
   if (role === "ADMIN_UTAMA") return true;
   const allowed = [...(ROLE_ROUTES[role] ?? []), ...COMMON_ROUTES];
   return allowed.some((base) => pathname === base || pathname.startsWith(base + "/") || pathname === base);
