@@ -23,6 +23,8 @@ import { quickReceiptPayment } from "@/lib/quick-receipt";
 import { decodeAiInvoiceDraft } from "@/lib/ai-invoice-draft";
 import type { Invoice, InvoiceLine, InvoicePayment, InvoiceSignature, InvoiceSeller } from "@/lib/types";
 
+const HISTORY_VIEWS = [["extra", "Ekstra besar"], ["large", "Besar"], ["medium", "Sedang"], ["small", "Kecil"], ["list", "Daftar"], ["details", "Detail"], ["tiles", "Ubin"], ["content", "Konten"]] as const;
+type HistoryView = typeof HISTORY_VIEWS[number][0];
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 
 /** Waktu lokal untuk <input type="datetime-local"> (YYYY-MM-DDTHH:mm). */
@@ -53,17 +55,18 @@ export default function InvoicesPage() {
   const updateStore = useUiStore((s) => s.updateStore);
   const addInvoicePayment = useUiStore((s) => s.addInvoicePayment);
   const [paymentInvoice, setPaymentInvoice] = useState<string | null>(null);
-  const [historyView, setHistoryView] = useState<"large" | "medium" | "details">("medium");
+  const [historyView, setHistoryView] = useState<HistoryView>("medium");
   useEffect(() => {
     try {
       const saved = localStorage.getItem("arfarm-invoice-history-view");
-      if (saved === "large" || saved === "medium" || saved === "details") setHistoryView(saved);
+      if (HISTORY_VIEWS.some(([value]) => value === saved)) setHistoryView(saved as HistoryView);
     } catch { /* Browser storage may be unavailable. */ }
   }, []);
-  function changeHistoryView(view: "large" | "medium" | "details") {
+  function changeHistoryView(view: HistoryView) {
     setHistoryView(view);
     try { localStorage.setItem("arfarm-invoice-history-view", view); } catch { /* The view still works for this session. */ }
   }
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [quickReceiptId, setQuickReceiptId] = useState<string | null>(null);
   const [quickPaidAt, setQuickPaidAt] = useState(nowLocalInput());
   const [payment, setPayment] = useState({ date: today(), amount: "", method: "Transfer", reference: "", evidenceLocation: "" });
@@ -615,14 +618,13 @@ export default function InvoicesPage() {
         <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
           <div><h2 className="mb-1 text-lg font-bold">Riwayat Invoice · {store?.name}</h2><p className="text-sm text-muted">Menampilkan invoice toko yang sedang dipilih. Ganti toko di atas untuk melihat riwayat toko lain.</p></div>
           <div role="group" aria-label="Tampilan riwayat invoice" className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
-            {([ ["large", "Besar"], ["medium", "Sedang"], ["details", "Detail"] ] as const).map(([view, label]) => <button key={view} type="button" aria-pressed={historyView === view} onClick={() => changeHistoryView(view)} className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${historyView === view ? "bg-primary text-white" : "text-muted hover:bg-card-muted"}`}>{label}</button>)}
+            {HISTORY_VIEWS.map(([view, label]) => <button key={view} type="button" aria-pressed={historyView === view} onClick={() => changeHistoryView(view)} className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${historyView === view ? "bg-primary text-white" : "text-muted hover:bg-card-muted"}`}>{label}</button>)}
           </div>
         </div>
         {storeInvoices.length === 0 ? (
           <EmptyState icon={FileText} title={`Belum ada invoice untuk ${store?.name ?? "toko ini"}`} description="Invoice toko yang dipilih akan muncul di sini." />
         ) : (
-          <div className={historyView === "details" ? "grid gap-2" : historyView === "large" ? "grid gap-3 lg:grid-cols-2" : "grid gap-3 md:grid-cols-2 xl:grid-cols-3"}>
-            {historyView === "details" && <div className="hidden grid-cols-[1.1fr_1.5fr_1fr_1fr_1fr_1fr] gap-3 px-4 text-xs font-semibold uppercase text-muted lg:grid"><span>Nomor</span><span>Pembeli</span><span>Tanggal</span><span>Total</span><span>Terbayar</span><span>Status</span></div>}
+          <div className={historyView === "extra" ? "grid gap-3" : historyView === "large" ? "grid gap-3 lg:grid-cols-2" : historyView === "medium" ? "grid gap-3 md:grid-cols-2 xl:grid-cols-3" : historyView === "small" ? "grid gap-2 sm:grid-cols-2 lg:grid-cols-4" : historyView === "tiles" ? "grid gap-2 md:grid-cols-2 xl:grid-cols-3" : historyView === "list" ? "grid gap-2 md:grid-cols-2" : "grid gap-2"}>
             {storeInvoices.map((inv) => {
               const s = stores.find((x) => x.id === inv.storeId);
               const paid = (inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0);
@@ -671,18 +673,30 @@ export default function InvoicesPage() {
                   </CardContent>
                 </Card>
               );
-              return historyView === "details" ? <details key={inv.id} className="group overflow-hidden rounded-xl border border-border bg-card">
-                <summary className="cursor-pointer list-none px-4 py-3 hover:bg-card-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm lg:grid-cols-[1.1fr_1.5fr_1fr_1fr_1fr_1fr] lg:items-center lg:gap-3">
-                    <span className="break-all font-mono font-bold">{inv.number}</span><span className="break-words font-medium">{inv.buyer}</span>
-                    <span className="text-muted"><span className="lg:hidden">Tanggal: </span>{formatDate(inv.date)}</span>
-                    <span><span className="text-muted lg:hidden">Total: </span>{currency.format(inv.total)}</span>
-                    <span><span className="text-muted lg:hidden">Terbayar: </span>{currency.format(paid)}</span>
-                    <span className="font-semibold text-primary">{status} <span className="text-xs text-muted group-open:hidden">· Buka detail</span><span className="hidden text-xs text-muted group-open:inline">· Tutup</span></span>
-                  </div>
-                </summary>
-                <div className="border-t border-border p-3">{card}</div>
-              </details> : <div key={inv.id}>{card}</div>;
+              const compact = !["extra", "large", "medium"].includes(historyView);
+              const latestPayment = inv.payments?.at(-1);
+              return compact ? <div key={inv.id} className="rounded-xl border border-border bg-card">
+                <div className={historyView === "details" ? "flex flex-wrap items-center gap-2 p-3" : "p-3"}>
+                  <button type="button" aria-expanded={expandedHistoryId === inv.id} onClick={() => setExpandedHistoryId(expandedHistoryId === inv.id ? null : inv.id)} className="min-w-0 flex-1 rounded-lg text-left hover:bg-card-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                    {historyView === "details" ? <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs lg:grid-cols-4 xl:grid-cols-7">
+                      <span className="break-all font-mono font-bold">{inv.number}</span><span className="break-words font-semibold">{inv.buyer}</span>
+                      <span>Tanggal: {formatDate(inv.date)}</span><span>Total: {currency.format(inv.total)}</span>
+                      <span>Terbayar: {currency.format(paid)}</span><span>Sisa: {currency.format(inv.total - paid)}</span><span className="font-semibold text-primary">{status}</span>
+                    </div> : <div className={historyView === "content" ? "flex flex-wrap items-center justify-between gap-3" : "space-y-1"}>
+                      <div><span className="font-mono text-xs font-bold">{inv.number}</span><p className="break-words text-sm font-semibold">{inv.buyer}</p></div>
+                      {historyView !== "small" && <span className="text-xs text-muted">{formatDate(inv.date)} · {status}</span>}
+                      {historyView !== "list" && <span className="block text-sm font-semibold">{currency.format(inv.total)}</span>}
+                      {historyView === "content" && <span className="text-xs text-muted">Terbayar {currency.format(paid)} · Sisa {currency.format(inv.total - paid)} · {inv.lines.length} barang</span>}
+                    </div>}
+                    <span className="text-[11px] text-muted">{expandedHistoryId === inv.id ? "Tutup rincian" : "Buka rincian"}</span>
+                  </button>
+                  {historyView === "details" && <div className="flex flex-wrap gap-1">
+                    <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => printData(inv, inv.seller ?? s)}><Printer className="h-3 w-3" /> Invoice</Button>
+                    {latestPayment ? <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => { if (latestPayment.method === "Tidak dicatat") { if (!confirm("Metode pembayaran sebelumnya belum dicatat. Cetak kuitansi ini sebagai pembayaran transfer?")) return; printReceipt(inv, { ...latestPayment, method: "Transfer" }, (inv.payments?.length ?? 1) - 1); } else printReceipt(inv, latestPayment, (inv.payments?.length ?? 1) - 1); }}><Printer className="h-3 w-3" /> Kuitansi terakhir</Button> : <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => { setExpandedHistoryId(inv.id); setQuickPaidAt(nowLocalInput()); setPaymentInvoice(null); setQuickReceiptId(inv.id); }}>Buat kuitansi</Button>}
+                  </div>}
+                </div>
+                {expandedHistoryId === inv.id && <div className="border-t border-border p-2">{card}</div>}
+              </div> : <div key={inv.id}>{card}</div>;
             })}
           </div>
         )}
