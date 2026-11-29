@@ -10,7 +10,7 @@ export type AppRole = "ADMIN_UTAMA" | "STAFF_GUDANG" | "STAFF_REPORTING";
 export const APP_ROLES: AppRole[] = ["ADMIN_UTAMA", "STAFF_GUDANG", "STAFF_REPORTING"];
 
 export const ROLE_META: Record<AppRole, { label: string; workspace: string; home: string }> = {
-  ADMIN_UTAMA: { label: "Admin Utama", workspace: "Akses penuh", home: "/invoices" },
+  ADMIN_UTAMA: { label: "Admin Utama", workspace: "Akses penuh", home: "/dashboard" },
   STAFF_GUDANG: { label: "Staff Gudang", workspace: "Inventori & Gudang", home: "/akses-ditangguhkan" },
   STAFF_REPORTING: { label: "Staff Reporting", workspace: "Laporan & Rekap", home: "/weekly-report" },
 };
