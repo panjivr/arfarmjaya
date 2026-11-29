@@ -71,3 +71,16 @@ test("each store persists its own template and issued invoice snapshots survive 
   const hash = (await buildInvoiceSignature(signed, "Owner")).hash;
   assert.notEqual((await buildInvoiceSignature({ ...signed, seller: { ...signed.seller, invoiceDesign: applyInvoiceTemplate(first.invoiceDesign, "flux-v1") } }, "Owner")).hash, hash);
 });
+
+test("receipts keep every invoice template and separately identify installment and balance", () => {
+  const receipt = { number: "KW-T-0001-1", date: "2026-11-08", method: "Transfer", reference: "TRX-123", amount: 10000, paidToDate: 10000, balance: 10500 };
+  for (const id of [undefined, ...INVOICE_TEMPLATES.map(t => t.id)]) {
+    const design = id ? applyInvoiceTemplate(resolveInvoiceDesign(), id) : resolveInvoiceDesign();
+    // Payment details must remain visible even when the store hides notes/payment fields.
+    design.visible.payment = false;
+    design.visible.note = false;
+    const html = renderToStaticMarkup(createElement(InvoiceDocument, { store: { ...store, invoiceDesign: design }, invoice: { ...invoice, receipt } }));
+    for (const text of ["KUITANSI", invoice.number, invoice.lines[0].name, receipt.number, receipt.reference, "Jumlah pembayaran ini", "Total diterima sampai pembayaran ini", "Sisa tagihan setelah pembayaran ini"]) assert.ok(html.includes(text), `${id}: missing ${text}`);
+    assert.ok(!html.includes("Ditandatangani secara elektronik"));
+  }
+});
