@@ -66,16 +66,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     root.style.colorScheme = theme;
   }, [theme]);
 
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setCommandOpen(!useUiStore.getState().commandOpen);
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [setCommandOpen]);
 
   useEffect(() => {
     setSidebar(false);
@@ -156,22 +146,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="truncate text-sm font-bold tracking-tight">AR FARM JAYA</span>
             </Link>
 
-            {/* Pencarian: kolom penuh di layar lebar, tombol ikon di layar kecil */}
-            <button
-              className="hidden h-10 min-w-0 flex-1 items-center gap-3 rounded-xl border border-border bg-card-muted px-3 text-left text-sm text-muted transition hover:border-border-strong lg:flex"
-              onClick={() => setCommandOpen(true)}
-            >
-              <Search className="h-4 w-4 shrink-0" />
-              <span className="truncate">Cari SKU, barang, atau menu...</span>
-              <span className="ml-auto flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs">
-                <Command className="h-3 w-3" /> K
-              </span>
-            </button>
-            <Button variant="ghost" className="h-10 w-10 shrink-0 px-0 lg:hidden" onClick={() => setCommandOpen(true)} aria-label="Cari">
-              <Search className="h-5 w-5" />
-            </Button>
-
-            <SaveIndicator />
             <NotificationBell isAdmin={isAdmin} />
             <UserMenu name={user.name} label={ROLE_META[user.role]?.workspace ?? user.label} isAdmin={isAdmin} theme={theme} onToggleTheme={toggleTheme} onLogout={handleLogout} />
           </div>
@@ -179,7 +153,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main className="app-main min-w-0 px-4 py-5 sm:px-6 sm:py-6 lg:px-8">{isRestricted ? <RestrictedAccess /> : children}</main>
       </div>
 
-      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} navigationItems={visibleNavigation} />
       <LoginNotice />
       <MobileActionBar />
       <MobileTabBar />
@@ -262,17 +235,6 @@ function UserMenu({
               <p className="truncate text-sm font-semibold">{name}</p>
               <p className="truncate text-xs text-muted">{label}</p>
             </div>
-            <button
-              role="menuitem"
-              onClick={() => {
-                onToggleTheme();
-                setOpen(false);
-              }}
-              className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-slate-900"
-            >
-              {theme === "dark" ? <Sun className="h-4 w-4 text-muted" /> : <Moon className="h-4 w-4 text-muted" />}
-              Mode {theme === "dark" ? "terang" : "gelap"}
-            </button>
             <button
               role="menuitem"
               onClick={() => {
@@ -454,10 +416,10 @@ function RestrictedAccess() {
           Akun ini hanya dapat membuka fitur Barang Keluar. Menu lain khusus untuk Admin Utama.
         </p>
         <Link
-          href="/transactions"
+          href="/invoices"
           className="mt-6 inline-flex h-10 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-white transition hover:bg-emerald-800"
         >
-          Buka Barang Keluar
+          Buka Invoice
         </Link>
       </CardContent>
     </Card>
