@@ -9,7 +9,7 @@ test("removed module has no navigation, active role, state or backup entry", () 
   assert.equal(navigation.some((n) => n.href.startsWith("/lele")), false);
   assert.equal(isAppRole("STAFF_LELE"), false);
   assert.equal(canAccessPath("STAFF_REPORTING", "/lele"), false);
-  assert.equal(roleHome("STAFF_GUDANG"), "/gudang");
+  assert.equal(roleHome("STAFF_GUDANG"), "/akses-ditangguhkan");
   const state = useUiStore.getState();
   const exported = JSON.parse(state.exportBackup());
   for (const key of ["ponds", "fishCycles", "leleSales", "addPond", "transferLele"]) {
