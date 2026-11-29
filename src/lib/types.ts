@@ -320,6 +320,10 @@ export type InvoiceInput = {
   seller?: InvoiceSeller;
 };
 
+export type InvoicePayment = {
+  id: string; date: string; amount: number; method: string; reference: string; evidenceLocation: string; recordedAt: string; recordedBy: string;
+};
+
 export type Invoice = {
   id: string;
   number: string;
@@ -339,6 +343,7 @@ export type Invoice = {
   note?: string;
   signature?: InvoiceSignature; // ada bila ditandatangani elektronik
   createdAt: string;
+  payments?: InvoicePayment[];
 };
 
 /** Jenis surat. Tetap satu jenis tersimpan agar surat lama tidak perlu migrasi. */
