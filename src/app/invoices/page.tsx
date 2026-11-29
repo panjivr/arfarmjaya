@@ -19,6 +19,7 @@ import { applyInvoiceTemplate, getInvoiceTemplate, INVOICE_TEMPLATES } from "@/l
 import { resolveInvoiceDesign, snapshotInvoiceSeller } from "@/lib/invoice-design";
 import { invoiceInputError, invoiceLineTotal, invoiceTotals, suggestInvoiceNumber } from "@/lib/invoices";
 import { buildInvoiceSignature } from "@/lib/invoice-sign";
+import { quickReceiptPayment } from "@/lib/quick-receipt";
 import { decodeAiInvoiceDraft } from "@/lib/ai-invoice-draft";
 import type { Invoice, InvoiceLine, InvoicePayment, InvoiceSignature, InvoiceSeller } from "@/lib/types";
 
@@ -52,6 +53,8 @@ export default function InvoicesPage() {
   const updateStore = useUiStore((s) => s.updateStore);
   const addInvoicePayment = useUiStore((s) => s.addInvoicePayment);
   const [paymentInvoice, setPaymentInvoice] = useState<string | null>(null);
+  const [quickReceiptId, setQuickReceiptId] = useState<string | null>(null);
+  const [quickPaidAt, setQuickPaidAt] = useState(nowLocalInput());
   const [payment, setPayment] = useState({ date: today(), amount: "", method: "Transfer", reference: "", evidenceLocation: "" });
 
   const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
@@ -322,7 +325,9 @@ export default function InvoicesPage() {
   function printReceipt(invoice: Invoice, payment: InvoicePayment, index: number) {
     setPrintTarget(null);
     setReceiptTarget({ invoice, payment, index });
-    setTimeout(() => {
+    setTimeout(async () => {
+      await document.fonts.ready;
+      await Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>("#print-area img")).map((img) => img.decode().catch(() => undefined)));
       const style = document.createElement("style");
       style.media = "print";
       style.textContent = "@page { size: A4 portrait; margin: 15mm; }";
@@ -333,6 +338,23 @@ export default function InvoicesPage() {
       printNamed(documentFileName([invoice.number, String(index + 1)], "Kuitansi"));
       window.setTimeout(cleanup, 60_000);
     }, 100);
+  }
+
+  function createQuickReceipt(id: string) {
+    const current = useUiStore.getState().invoices.find((invoice) => invoice.id === id);
+    if (!current) return toast.error("Invoice tidak ditemukan.");
+    let payment;
+    try { payment = quickReceiptPayment(current, quickPaidAt); }
+    catch (error) { return toast.error(error instanceof Error ? error.message : "Periksa tanggal dan waktu pembayaran."); }
+    if (!confirm(`Catat ${currency.format(payment.amount)} sebagai sudah diterima untuk invoice ${current.number}?`)) return;
+    const result = addInvoicePayment(id, payment);
+    if (!result.ok) return toast.error(result.message ?? "Pembayaran tidak dapat dicatat.");
+    const updated = useUiStore.getState().invoices.find((invoice) => invoice.id === id);
+    const index = (updated?.payments?.length ?? 0) - 1;
+    if (!updated || index < 0 || !updated.payments) return toast.error("Kuitansi tidak dapat disiapkan.");
+    setQuickReceiptId(null);
+    toast.success("Pembayaran dicatat. Simpan bukti transaksi asli.");
+    printReceipt(updated, updated.payments[index], index);
   }
 
   // Tombol aksi khusus halaman untuk bilah bawah di HP.
@@ -607,6 +629,13 @@ export default function InvoicesPage() {
                       <p className="font-semibold">Pembayaran tercatat: {currency.format((inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0))} / {currency.format(inv.total)}</p>
                       <p className="text-xs text-muted">{!(inv.payments?.length) ? "Belum ada pembayaran dicatat" : (inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0) >= inv.total ? "Lunas menurut catatan — periksa bukti" : "Pembayaran sebagian"}</p>
                       {(inv.payments ?? []).map((item, index) => <div key={item.id} className="mt-2 border-t border-border pt-2 text-xs"><p>{item.date} · {currency.format(item.amount)} · {item.method}</p><p>Referensi: {item.reference}</p><p className="break-all">Lokasi bukti: {item.evidenceLocation}</p><p className="text-muted">Dicatat {item.recordedBy} · {item.recordedAt}</p><Button variant="secondary" className="mt-2 h-8" onClick={() => printReceipt(inv, item, index)}><Printer className="h-4 w-4" /> Cetak kuitansi / PDF</Button></div>)}
+                      {quickReceiptId === inv.id ? <div className="mt-3 grid gap-2 rounded-xl border border-border p-3">
+                        <p className="text-sm font-semibold">Buat kuitansi pelunasan</p>
+                        <p className="text-xs text-muted">Jumlah otomatis: {currency.format(inv.total - (inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0))}. Gunakan setelah uang benar-benar diterima.</p>
+                        <Field label="Tanggal dan jam pembayaran"><Input type="datetime-local" value={quickPaidAt} onChange={(e) => setQuickPaidAt(e.target.value)} /></Field>
+                        <div className="flex flex-wrap gap-2"><Button onClick={() => createQuickReceipt(inv.id)}>Buat dan cetak kuitansi</Button><Button variant="secondary" onClick={() => setQuickReceiptId(null)}>Batal</Button></div>
+                        <p className="text-xs text-muted">Metode, referensi dan bukti tidak dicatat pada pembuatan cepat. Simpan bukti transaksi asli terpisah.</p>
+                      </div> : (inv.total - (inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0)) > 0 && <Button className="mt-2 h-8" onClick={() => { setQuickPaidAt(nowLocalInput()); setPaymentInvoice(null); setQuickReceiptId(inv.id); }}>Buat kuitansi cepat</Button>}
                       {paymentInvoice === inv.id ? <div className="mt-3 grid gap-2">
                         <Field label="Tanggal pembayaran"><Input type="date" value={payment.date} onChange={(e) => setPayment({ ...payment, date: e.target.value })} /></Field>
                         <Field label="Nominal diterima (Rp)"><Input type="number" min="1" step="1" value={payment.amount} onChange={(e) => setPayment({ ...payment, amount: e.target.value })} /></Field>
@@ -614,7 +643,7 @@ export default function InvoicesPage() {
                         <Field label="Nomor transaksi atau kuitansi"><Input value={payment.reference} onChange={(e) => setPayment({ ...payment, reference: e.target.value })} /></Field>
                         <Field label="Lokasi bukti asli" hint="Tulis lokasi arsip atau tautan penyimpanan yang aksesnya dibatasi. File tidak diunggah ke aplikasi ini."><Input value={payment.evidenceLocation} onChange={(e) => setPayment({ ...payment, evidenceLocation: e.target.value })} /></Field>
                         <div className="flex gap-2"><Button onClick={() => { const result = addInvoicePayment(inv.id, { ...payment, amount: Number(payment.amount) }); if (!result.ok) return toast.error(result.message ?? "Gagal mencatat pembayaran."); toast.success("Pembayaran dicatat. Simpan bukti asli dengan aman."); setPaymentInvoice(null); setPayment({ date: today(), amount: "", method: "Transfer", reference: "", evidenceLocation: "" }); }}>Simpan catatan</Button><Button variant="secondary" onClick={() => setPaymentInvoice(null)}>Batal</Button></div>
-                      </div> : <Button variant="secondary" className="mt-2 h-8" onClick={() => setPaymentInvoice(inv.id)}>Catat pembayaran</Button>}
+                      </div> : <Button variant="secondary" className="mt-2 h-8" onClick={() => { setQuickReceiptId(null); setPaymentInvoice(inv.id); }}>Catat pembayaran</Button>}
                     </div>
                     <div className="mt-3 flex justify-end gap-1">
                       <Button variant="secondary" className="h-8" disabled={Boolean(inv.payments?.length)} onClick={() => startEdit(inv)}><Pencil className="h-4 w-4" /> Edit</Button>
@@ -630,20 +659,21 @@ export default function InvoicesPage() {
       </div>
 
       {receiptTarget && typeof document !== "undefined" && createPortal(
-        <div id="print-area" style={{ background: "white", color: "#111", padding: "24px", fontFamily: "Arial, sans-serif" }}>
-          <div style={{ borderBottom: "2px solid #111", paddingBottom: "16px", marginBottom: "24px" }}><h1 style={{ fontSize: "24px", margin: 0 }}>KUITANSI PEMBAYARAN</h1><p>{receiptTarget.invoice.storeName}</p></div>
-          <p>No. kuitansi: KW-{receiptTarget.invoice.number}-{receiptTarget.index + 1}</p>
-          <p>Untuk invoice: {receiptTarget.invoice.number} · {receiptTarget.invoice.date}</p>
-          <p>Telah diterima dari: <strong>{receiptTarget.invoice.buyer}</strong></p>
-          <p>Jumlah diterima: <strong>{currency.format(receiptTarget.payment.amount)}</strong></p>
-          <p>Tanggal pembayaran: {receiptTarget.payment.date}</p>
-          <p>Metode: {receiptTarget.payment.method}</p>
-          <p>Referensi transaksi / kuitansi: {receiptTarget.payment.reference}</p>
-          <p>Nilai invoice: {currency.format(receiptTarget.invoice.total)}</p>
-          <p>Total diterima sampai pembayaran ini: {currency.format((receiptTarget.invoice.payments ?? []).slice(0, receiptTarget.index + 1).reduce((sum, item) => sum + item.amount, 0))}</p>
-          <p>Sisa setelah pembayaran ini: {currency.format(receiptTarget.invoice.total - (receiptTarget.invoice.payments ?? []).slice(0, receiptTarget.index + 1).reduce((sum, item) => sum + item.amount, 0))}</p>
-          <p style={{ marginTop: "42px", textAlign: "right" }}>Penerima pembayaran,<br /><br /><br />(........................................)</p>
-          <p style={{ fontSize: "11px", marginTop: "32px", color: "#555" }}>Kuitansi diterbitkan berdasarkan catatan penerima. Simpan bukti transaksi asli dan dokumen pendukung bersama invoice.</p>
+        <div id="print-area">
+          <InvoiceDocument store={receiptTarget.invoice.seller ?? stores.find((item) => item.id === receiptTarget.invoice.storeId)} invoice={{
+            ...receiptTarget.invoice,
+            signature: undefined,
+            receipt: {
+              number: `KW-${receiptTarget.invoice.number}-${receiptTarget.index + 1}`,
+              date: receiptTarget.payment.date,
+              paidAt: receiptTarget.payment.paidAt,
+              method: receiptTarget.payment.method,
+              reference: receiptTarget.payment.reference,
+              amount: receiptTarget.payment.amount,
+              paidToDate: (receiptTarget.invoice.payments ?? []).slice(0, receiptTarget.index + 1).reduce((sum, item) => sum + item.amount, 0),
+              balance: receiptTarget.invoice.total - (receiptTarget.invoice.payments ?? []).slice(0, receiptTarget.index + 1).reduce((sum, item) => sum + item.amount, 0),
+            },
+          }} />
         </div>, document.body
       )}
       {/* Print area */}
