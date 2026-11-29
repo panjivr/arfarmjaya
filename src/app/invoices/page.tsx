@@ -53,6 +53,17 @@ export default function InvoicesPage() {
   const updateStore = useUiStore((s) => s.updateStore);
   const addInvoicePayment = useUiStore((s) => s.addInvoicePayment);
   const [paymentInvoice, setPaymentInvoice] = useState<string | null>(null);
+  const [historyView, setHistoryView] = useState<"large" | "medium" | "details">("medium");
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("arfarm-invoice-history-view");
+      if (saved === "large" || saved === "medium" || saved === "details") setHistoryView(saved);
+    } catch { /* Browser storage may be unavailable. */ }
+  }, []);
+  function changeHistoryView(view: "large" | "medium" | "details") {
+    setHistoryView(view);
+    try { localStorage.setItem("arfarm-invoice-history-view", view); } catch { /* The view still works for this session. */ }
+  }
   const [quickReceiptId, setQuickReceiptId] = useState<string | null>(null);
   const [quickPaidAt, setQuickPaidAt] = useState(nowLocalInput());
   const [payment, setPayment] = useState({ date: today(), amount: "", method: "Transfer", reference: "", evidenceLocation: "" });
@@ -601,16 +612,23 @@ export default function InvoicesPage() {
 
       {/* Saved invoices */}
       <div className="no-print mt-6">
-        <h2 className="mb-1 text-lg font-bold">Riwayat Invoice · {store?.name}</h2>
-        <p className="mb-3 text-sm text-muted">Menampilkan invoice toko yang sedang dipilih. Ganti toko di atas untuk melihat riwayat toko lain.</p>
+        <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div><h2 className="mb-1 text-lg font-bold">Riwayat Invoice · {store?.name}</h2><p className="text-sm text-muted">Menampilkan invoice toko yang sedang dipilih. Ganti toko di atas untuk melihat riwayat toko lain.</p></div>
+          <div role="group" aria-label="Tampilan riwayat invoice" className="flex flex-wrap gap-1 rounded-xl border border-border bg-card p-1">
+            {([ ["large", "Besar"], ["medium", "Sedang"], ["details", "Detail"] ] as const).map(([view, label]) => <button key={view} type="button" aria-pressed={historyView === view} onClick={() => changeHistoryView(view)} className={`rounded-lg px-3 py-2 text-sm font-semibold transition ${historyView === view ? "bg-primary text-white" : "text-muted hover:bg-card-muted"}`}>{label}</button>)}
+          </div>
+        </div>
         {storeInvoices.length === 0 ? (
           <EmptyState icon={FileText} title={`Belum ada invoice untuk ${store?.name ?? "toko ini"}`} description="Invoice toko yang dipilih akan muncul di sini." />
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className={historyView === "details" ? "grid gap-2" : historyView === "large" ? "grid gap-3 lg:grid-cols-2" : "grid gap-3 md:grid-cols-2 xl:grid-cols-3"}>
+            {historyView === "details" && <div className="hidden grid-cols-[1.1fr_1.5fr_1fr_1fr_1fr_1fr] gap-3 px-4 text-xs font-semibold uppercase text-muted lg:grid"><span>Nomor</span><span>Pembeli</span><span>Tanggal</span><span>Total</span><span>Terbayar</span><span>Status</span></div>}
             {storeInvoices.map((inv) => {
               const s = stores.find((x) => x.id === inv.storeId);
-              return (
-                <Card key={inv.id}>
+              const paid = (inv.payments ?? []).reduce((sum, item) => sum + item.amount, 0);
+              const status = !inv.payments?.length ? "Belum dibayar" : paid >= inv.total ? "Lunas tercatat" : "Sebagian";
+              const card = (
+                <Card>
                   <CardContent>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
@@ -653,6 +671,18 @@ export default function InvoicesPage() {
                   </CardContent>
                 </Card>
               );
+              return historyView === "details" ? <details key={inv.id} className="group overflow-hidden rounded-xl border border-border bg-card">
+                <summary className="cursor-pointer list-none px-4 py-3 hover:bg-card-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm lg:grid-cols-[1.1fr_1.5fr_1fr_1fr_1fr_1fr] lg:items-center lg:gap-3">
+                    <span className="break-all font-mono font-bold">{inv.number}</span><span className="break-words font-medium">{inv.buyer}</span>
+                    <span className="text-muted"><span className="lg:hidden">Tanggal: </span>{formatDate(inv.date)}</span>
+                    <span><span className="text-muted lg:hidden">Total: </span>{currency.format(inv.total)}</span>
+                    <span><span className="text-muted lg:hidden">Terbayar: </span>{currency.format(paid)}</span>
+                    <span className="font-semibold text-primary">{status} <span className="text-xs text-muted group-open:hidden">· Buka detail</span><span className="hidden text-xs text-muted group-open:inline">· Tutup</span></span>
+                  </div>
+                </summary>
+                <div className="border-t border-border p-3">{card}</div>
+              </details> : <div key={inv.id}>{card}</div>;
             })}
           </div>
         )}
