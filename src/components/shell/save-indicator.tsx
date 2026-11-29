@@ -37,6 +37,13 @@ export function SaveIndicator() {
     }
   }
 
+  // Data yang sudah terkonfirmasi di server tidak boleh tampil sebagai
+  // kegagalan total hanya karena cadangan lokal gagal ditulis (penyimpanan
+  // perangkat penuh). Itu keadaan kuning yang tenang: data aman di server,
+  // pengguna cukup mengunduh cadangan atau mengosongkan ruang. Merah penuh
+  // hanya bila server juga belum mengonfirmasi.
+  const localOnlyError = Boolean(localError) && status === "saved";
+
   const view = {
     saving: {
       icon: <Loader2 className="h-4 w-4 animate-spin" />,
@@ -50,6 +57,12 @@ export function SaveIndicator() {
       short: "Tersimpan",
       cls: "border-emerald-500/30 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-300",
     },
+    localwarn: {
+      icon: <Download className="h-4 w-4" />,
+      label: "Cadangan lokal penuh",
+      short: "Lokal penuh",
+      cls: "border-amber-500/40 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300",
+    },
     error: {
       icon: <CloudOff className="h-4 w-4" />,
       label: "Gagal simpan",
@@ -62,7 +75,7 @@ export function SaveIndicator() {
       short: "Memeriksa",
       cls: "border-border bg-card text-muted",
     },
-  }[localError ? "error" : status];
+  }[localOnlyError ? "localwarn" : localError ? "error" : status];
 
   return (
     <>
@@ -77,7 +90,7 @@ export function SaveIndicator() {
       )}
     >
       {view.icon}
-      <span className="hidden sm:inline">{localError ? "Gagal simpan lokal" : view.label}</span>
+      <span className="hidden sm:inline">{localOnlyError ? "Cadangan lokal penuh" : localError ? "Gagal simpan lokal" : view.label}</span>
       <span className="sr-only sm:hidden">{view.short}</span>
     </button>
     <Modal open={open} onClose={() => setOpen(false)} title="Status penyimpanan">
