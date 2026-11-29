@@ -321,7 +321,7 @@ export type InvoiceInput = {
 };
 
 export type InvoicePayment = {
-  id: string; date: string; amount: number; method: string; reference: string; evidenceLocation: string; recordedAt: string; recordedBy: string;
+  id: string; date: string; paidAt?: string; amount: number; method: string; reference: string; evidenceLocation: string; recordedAt: string; recordedBy: string;
 };
 
 export type Invoice = {
