@@ -38,7 +38,9 @@ export function LoginScreen() {
       const dest = next && canAccessPath(role, next) ? next : roleHome(role);
       // Navigasi penuh: memastikan cookie sesi terpasang & middleware berjalan
       // dengan state segar (menghindari kasus tepi router/cache).
-      window.location.assign(dest);
+      // Preserve an invoice draft across login; fragments are never sent to the server.
+      const hash = dest === "/invoices" && /^#ai-invoice=[A-Za-z0-9_-]{1,16000}$/.test(window.location.hash) ? window.location.hash : "";
+      window.location.assign(dest + hash);
     } catch {
       setError("Tidak dapat terhubung ke server. Coba lagi.");
     } finally {
