@@ -24,6 +24,7 @@ import {
   Warehouse,
 } from "lucide-react";
 import { realStockProducts } from "@/lib/stock-products";
+import { isTemporarilyHidden } from "@/lib/hidden-modules";
 
 export type Product = {
   sku: string;
@@ -62,7 +63,7 @@ export type NavItem = {
  * Menu dikelompokkan seringkas mungkin: satu pintasan utama (Dasbor) lalu empat
  * grup yang bisa dibuka-tutup, supaya daftar menu tetap pendek di layar HP.
  */
-export const navigation: NavItem[] = [
+const allNavigation: NavItem[] = [
   // Beranda per ruang kerja (visibilitas diatur RBAC via canAccessPath).
   { label: "Dasbor", href: "/dashboard", icon: LayoutDashboard, adminOnly: true, group: "" },
   { label: "Dashboard Gudang", href: "/gudang", icon: Warehouse, adminOnly: false, group: "" },
@@ -96,5 +97,7 @@ export const navigation: NavItem[] = [
   { label: "Notifikasi", href: "/notifications", icon: Bell, adminOnly: true, group: "Administrasi" },
   { label: "Pengaturan", href: "/settings", icon: Settings2, adminOnly: true, group: "Administrasi" },
 ];
+
+export const navigation = allNavigation.filter((item) => !isTemporarilyHidden(item.href));
 
 export const seedProducts: Product[] = realStockProducts;
