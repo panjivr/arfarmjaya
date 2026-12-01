@@ -87,3 +87,10 @@ test("payment records require evidence references, retain installments and prote
   assert.equal(useUiStore.getState().invoices[0].payments?.length, 2);
   assert.equal(JSON.parse(JSON.stringify(useUiStore.getState().invoices))[0].payments[0].reference, "TRX-1");
 });
+
+test("seller snapshots no longer copy the store logo (print resolves it from the store)", () => {
+  const withLogo = { ...seller, logo: "data:image/png;base64,AAAA", invoiceDesign: resolveInvoiceDesign(seller) };
+  const saved = snapshotInvoiceSeller(withLogo);
+  assert.equal("logo" in saved, false);
+  assert.equal(saved.name, seller.name);
+});
