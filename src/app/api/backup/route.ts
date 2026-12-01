@@ -13,7 +13,9 @@ export const maxDuration = 60;
 
 const WORKSPACE_ID = "main";
 const RECOVERY_PREFIX = "recovery:";
-const RECOVERY_KEEP = 10;
+// Salinan pemulihan per perangkat juga dibatasi sedikit: tiap salinan sebesar
+// blob penuh, jadi 3 terbaru cukup dan tidak menumpuk di database.
+const RECOVERY_KEEP = 3;
 
 // GET /api/backup -> unduh seluruh data server sebagai berkas JSON (butuh login).
 // Ekspor hanya koleksi aktif agar modul yang dihentikan tidak masuk lagi

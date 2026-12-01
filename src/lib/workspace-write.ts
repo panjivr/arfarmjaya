@@ -7,6 +7,10 @@ export class WorkspaceError extends Error {
 }
 
 export type WorkspaceRow = { id: string; data: unknown; updatedAt: Date };
+// Snapshot pengaman sebelum tulis disimpan sedikit saja: setiap salinan
+// sebesar blob penuh (~11 MB) dan menumpuk membakar kuota transfer database.
+// 3 versi terakhir cukup untuk pemulihan; cadangan penuh ada di ekspor admin.
+export const BACKUP_KEEP = 3;
 export function workspaceRevision(row: WorkspaceRow | null): string {
   return row ? createHash("sha256").update(`${row.updatedAt.toISOString()}:${canonicalJson(row.data)}`).digest("hex") : "empty";
 }
@@ -49,6 +53,6 @@ export async function writeWorkspace(tx: WorkspaceTransaction, data: WorkspaceDa
   if (before) await tx.backup({ ...before, id: `backup:${randomUUID()}` });
   const row = { id: "main", data, updatedAt: new Date(Math.max(Date.now(), (before?.updatedAt.getTime() ?? 0) + 1)) };
   await tx.save(row);
-  await tx.pruneBackups(20);
+  await tx.pruneBackups(BACKUP_KEEP);
   return row;
 }
