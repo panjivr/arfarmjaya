@@ -40,7 +40,7 @@ test("backup failure aborts replacement; retries with same acknowledged data are
   await db.transaction(before!.data as Record<string, unknown>, workspaceRevision(before));
   assert.equal(db.backups.length, 0);
 });
-test("retain latest 20 pre-write snapshots and strictly advance revision", async () => {
+test("retain latest 3 pre-write snapshots and strictly advance revision", async () => {
   const db = database();
   for (let n = 0; n < 25; n++) {
     const before = db.row;
@@ -48,7 +48,7 @@ test("retain latest 20 pre-write snapshots and strictly advance revision", async
     assert.notEqual(workspaceRevision(db.row), workspaceRevision(before));
     assert.ok(db.row!.updatedAt > before!.updatedAt);
   }
-  assert.equal(db.backups.length, 20);
+  assert.equal(db.backups.length, 3);
   assert.deepEqual(db.backups.at(-1)?.data, { products: [23] });
 });
 test("staff cannot rewrite collection letters", () => {
