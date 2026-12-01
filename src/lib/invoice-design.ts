@@ -44,8 +44,11 @@ export function resolveInvoiceDesign(store?: Pick<InvoiceSeller, "accent" | "inv
 
 export function snapshotInvoiceSeller(store: InvoiceSeller): InvoiceSeller {
   // Explicit fields avoid copying the catalog, IDs, or unrelated future data.
+  // Logo SENGAJA tidak disalin: logo dibaca dari data toko saat cetak. Dulu
+  // setiap invoice membawa salinan logo penuh (base64) — 78% ukuran seluruh
+  // data — sampai penyimpanan peramban penuh dan sinkronisasi terkunci.
   return JSON.parse(JSON.stringify({
-    name: store.name, address: store.address, phone: store.phone, email: store.email, logo: store.logo,
+    name: store.name, address: store.address, phone: store.phone, email: store.email,
     bankInfo: store.bankInfo, invoicePrefix: store.invoicePrefix, signatureName: store.signatureName,
     note: store.note, accent: store.accent, tagline: store.tagline, paymentMethod: store.paymentMethod,
     footerText: store.footerText, eSignEnabled: store.eSignEnabled, eSignerName: store.eSignerName,

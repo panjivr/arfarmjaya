@@ -55,7 +55,20 @@ export function parseWorkspace(value: unknown, complete = false): WorkspaceData 
         }
       }
     }
-    out[key] = part;
+    // Migrasi data lama: snapshot penjual pada invoice pernah membawa salinan
+    // logo toko (base64) di SETIAP invoice — sumber utama data membengkak
+    // sampai penyimpanan peramban penuh dan sinkronisasi terkunci. Logo kini
+    // hanya hidup di data toko dan dibaca dari sana saat cetak, jadi salinan
+    // pada invoice dibuang setiap data dimuat. Tanda tangan invoice tersimpan
+    // apa adanya (tidak dihitung ulang dari snapshot), jadi kode lama tetap sah.
+    out[key] = key === "invoices" && Array.isArray(part)
+      ? part.map((item) => {
+          if (!record(item) || !record(item.seller) || !("logo" in item.seller)) return item;
+          const seller = { ...item.seller };
+          delete seller.logo;
+          return { ...item, seller };
+        })
+      : part;
   }
   return out;
 }

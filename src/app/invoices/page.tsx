@@ -677,7 +677,7 @@ export default function InvoicesPage() {
                     </div>
                     <div className="mt-3 flex justify-end gap-1">
                       <Button variant="secondary" className="h-8" disabled={Boolean(inv.payments?.length)} onClick={() => startEdit(inv)}><Pencil className="h-4 w-4" /> Edit</Button>
-                      <Button variant="secondary" className="h-8" onClick={() => printData(inv, inv.seller ?? s)}><Printer className="h-4 w-4" /> Cetak</Button>
+                      <Button variant="secondary" className="h-8" onClick={() => printData(inv, inv.seller ? { ...inv.seller, logo: s?.logo } : s)}><Printer className="h-4 w-4" /> Cetak</Button>
                       <Button variant="ghost" className="h-8 w-8 px-0 text-danger" disabled={Boolean(inv.payments?.length)} aria-label="Hapus" onClick={() => { if (confirm(`Hapus invoice ${inv.number}?`)) { deleteInvoice(inv.id); toast.success("Invoice dihapus."); if (editingId === inv.id) resetForm(); } }}><Trash2 className="h-4 w-4" /></Button>
                     </div>
                   </CardContent>
@@ -701,7 +701,7 @@ export default function InvoicesPage() {
                     <span className="text-[11px] text-muted">{expandedHistoryId === inv.id ? "Tutup rincian" : "Buka rincian"}</span>
                   </button>
                   {historyView === "details" && <div className="flex flex-wrap gap-1">
-                    <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => printData(inv, inv.seller ?? s)}><Printer className="h-3 w-3" /> Invoice</Button>
+                    <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => printData(inv, inv.seller ? { ...inv.seller, logo: s?.logo } : s)}><Printer className="h-3 w-3" /> Invoice</Button>
                     {latestPayment ? <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => { if (latestPayment.method === "Tidak dicatat") { if (!confirm("Metode pembayaran sebelumnya belum dicatat. Cetak kuitansi ini sebagai pembayaran transfer?")) return; printReceipt(inv, { ...latestPayment, method: "Transfer" }, (inv.payments?.length ?? 1) - 1); } else printReceipt(inv, latestPayment, (inv.payments?.length ?? 1) - 1); }}><Printer className="h-3 w-3" /> Kuitansi terakhir</Button> : <Button variant="secondary" className="h-8 px-2 text-xs" onClick={() => { setExpandedHistoryId(inv.id); setQuickPaidAt(nowLocalInput()); setPaymentInvoice(null); setQuickReceiptId(inv.id); }}>Buat kuitansi</Button>}
                   </div>}
                 </div>
@@ -714,7 +714,7 @@ export default function InvoicesPage() {
 
       {receiptTarget && typeof document !== "undefined" && createPortal(
         <div id="print-area">
-          <InvoiceDocument store={receiptTarget.invoice.seller ?? stores.find((item) => item.id === receiptTarget.invoice.storeId)} invoice={{
+          <InvoiceDocument store={receiptTarget.invoice.seller ? { ...receiptTarget.invoice.seller, logo: stores.find((item) => item.id === receiptTarget.invoice.storeId)?.logo } : stores.find((item) => item.id === receiptTarget.invoice.storeId)} invoice={{
             ...receiptTarget.invoice,
             signature: undefined,
             receipt: {
