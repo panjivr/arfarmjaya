@@ -34,3 +34,14 @@ test("older backups retain business data while retired collections cannot return
   const data = fixture();
   assert.deepEqual(parseWorkspace({ ...data, ponds: [{ id: "old" }], leleSales: [{ id: "old-sale" }] }), data);
 });
+
+test("invoice seller snapshots lose their copied logo on load; everything else survives", () => {
+  const data = fixture();
+  const invoice = { id: "inv-1", number: "INV0001", storeId: "store-1", storeName: "Toko", buyer: "Pembeli", date: "2026-11-03", lines: [], subtotal: 0, shipping: 0, total: 0, seller: { name: "Toko", logo: "data:image/png;base64,AAAA", bankInfo: "BNI" }, signature: { code: "T-1234", hash: "abc" } };
+  const parsed = parseWorkspace({ ...data, invoices: [invoice] }, true);
+  const saved = (parsed.invoices as typeof invoice[])[0];
+  assert.equal("logo" in (saved.seller as object), false);
+  assert.equal(saved.seller?.bankInfo, "BNI");
+  assert.equal(saved.signature?.hash, "abc");
+  assert.equal(saved.number, "INV0001");
+});
