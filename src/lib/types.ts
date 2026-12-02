@@ -1,3 +1,5 @@
+export type ReceiptStampStyle = "outline" | "rounded" | "oval" | "solid" | "double";
+
 import type { AppRole } from "@/lib/rbac";
 
 export type Role =
@@ -253,6 +255,7 @@ export type Store = {
   paymentMethod?: string;
   footerText?: string;
   invoiceDesign?: InvoiceDesign;
+  receiptStampStyle?: ReceiptStampStyle;
   /** Aktifkan tanda tangan elektronik sebagai default saat membuat invoice toko ini. */
   eSignEnabled?: boolean;
   /** Nama penanda tangan elektronik (fallback: signatureName lalu name). */
