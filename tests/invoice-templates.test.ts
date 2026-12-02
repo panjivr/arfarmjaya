@@ -81,6 +81,12 @@ test("receipts keep every invoice template and separately identify installment a
     design.visible.note = false;
     const html = renderToStaticMarkup(createElement(InvoiceDocument, { store: { ...store, invoiceDesign: design }, invoice: { ...invoice, receipt } }));
     for (const text of ["KUITANSI", invoice.number, invoice.lines[0].name, receipt.number, "Jumlah pembayaran ini", "Total diterima sampai pembayaran ini", "Sisa tagihan setelah pembayaran ini"]) assert.ok(html.includes(text), `${id}: missing ${text}`);
+    assert.ok(html.includes("PEMBAYARAN SEBAGIAN"));
+    assert.ok(!html.includes(">LUNAS<"));
+    assert.ok(!html.includes("Hormat kami"));
+    const paid = renderToStaticMarkup(createElement(InvoiceDocument, { store: { ...store, invoiceDesign: design }, invoice: { ...invoice, receipt: { ...receipt, balance: 0, paidToDate: invoice.total } } }));
+    assert.ok(paid.includes(">LUNAS<"), `${id}: missing paid label`);
+    assert.ok(!paid.includes("Hormat kami"));
     assert.ok(!html.includes("Referensi transaksi"));
     assert.ok(!html.includes(receipt.reference));
     assert.ok(!html.includes("Ditandatangani secara elektronik"));
