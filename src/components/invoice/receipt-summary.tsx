@@ -7,7 +7,10 @@ export type ReceiptDetails = { number: string; date: string; paidAt?: string; me
 /** Data pembayaran yang benar-benar tercatat; tidak memakai tanda tangan invoice. */
 export function ReceiptSummary({ receipt, colors }: { receipt: ReceiptDetails; colors: InvoiceColors }) {
   return <section className="mt-5 border" style={{ borderColor: colors.border, breakInside: "avoid" }}>
-    <h3 className="px-3 py-2 text-[11px] font-bold uppercase tracking-wide" style={{ background: colors.tableHeader, color: colors.tableHeaderText }}>Rincian pembayaran</h3>
+    <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2" style={{ background: colors.tableHeader, color: colors.tableHeaderText }}>
+      <h3 className="text-[11px] font-bold uppercase tracking-wide">Rincian pembayaran</h3>
+      <span className="rounded border px-3 py-1 text-[11px] font-extrabold uppercase tracking-widest" style={{ borderColor: colors.tableHeaderText, color: colors.tableHeaderText }}>{receipt.balance === 0 ? "LUNAS" : "PEMBAYARAN SEBAGIAN"}</span>
+    </div>
     <div className="grid grid-cols-2 gap-x-6 gap-y-2 p-3 text-[11px]" style={{ color: colors.detail }}>
       <p>No. kuitansi<br /><strong className="break-all">{receipt.number}</strong></p>
       <p>Tanggal dan waktu pembayaran<br /><strong>{receipt.paidAt ? formatDateTime(receipt.paidAt) : formatDate(receipt.date)}</strong></p>
