@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { INVOICE_TEMPLATES, getInvoiceTemplate, applyInvoiceTemplate } from "../src/lib/invoice-templates";
 import { contrastRatio, resolveInvoiceDesign, snapshotInvoiceSeller } from "../src/lib/invoice-design";
 import { InvoiceDocument } from "../src/components/invoice/invoice-document";
+import { PaidStamp, RECEIPT_STYLES } from "../src/components/invoice/receipt-summary";
 import { buildInvoiceSignature } from "../src/lib/invoice-sign";
 import { useUiStore } from "../src/lib/store";
 import type { Store } from "../src/lib/types";
@@ -91,4 +92,19 @@ test("receipts keep every invoice template and separately identify installment a
     assert.ok(!html.includes(receipt.reference));
     assert.ok(!html.includes("Ditandatangani secara elektronik"));
   }
+});
+
+test("paid stamp designs render distinctly and store selections stay independent", () => {
+  const designs = RECEIPT_STYLES.map(({ id }) => renderToStaticMarkup(createElement(PaidStamp, { stampStyle: id })));
+  assert.equal(new Set(designs).size, 5);
+  for (const html of designs) assert.ok(html.includes(">LUNAS</span>"));
+  assert.equal(renderToStaticMarkup(createElement(PaidStamp, {})), renderToStaticMarkup(createElement(PaidStamp, { stampStyle: "outline" })));
+  const previous = useUiStore.getState().stores;
+  try {
+    useUiStore.setState({ stores: [{ ...store }, { ...store, id: "other" }] });
+    useUiStore.getState().updateStore(store.id, { receiptStampStyle: "oval" });
+    assert.equal(useUiStore.getState().stores[0].receiptStampStyle, "oval");
+    assert.equal(useUiStore.getState().stores[1].receiptStampStyle, undefined);
+    assert.equal(JSON.parse(JSON.stringify(useUiStore.getState().stores))[0].receiptStampStyle, "oval");
+  } finally { useUiStore.setState({ stores: previous }); }
 });
