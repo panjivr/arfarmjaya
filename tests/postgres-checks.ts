@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { PrismaClient } from "@prisma/client";
 import { savePrismaWorkspace } from "../src/lib/workspace-repository";
-import { workspaceRevision } from "../src/lib/workspace-write";
+import { BACKUP_KEEP, workspaceRevision } from "../src/lib/workspace-write";
 import { WORKSPACE_KEYS } from "../src/lib/workspace-data";
 
 // Run exclusively against an empty disposable database, never company data.
@@ -36,6 +36,6 @@ export async function runPostgresChecks(client: PrismaClient) {
   await client.$executeRawUnsafe(`ALTER TABLE "Workspace" DROP CONSTRAINT "audit_failure"`);
   console.log("PASS backup and main write roll back together on SQL failure");
   for (let n = 0; n < 23; n++) row = await savePrismaWorkspace(client, { ...data, invoices: [{ id: `invoice-${n}` }] }, workspaceRevision(row), "ADMIN_UTAMA");
-  assert.equal(await client.workspace.count({ where: { id: { startsWith: "backup:" } } }), 20);
-  console.log("PASS rolling retention of 20 previous versions");
+  assert.equal(await client.workspace.count({ where: { id: { startsWith: "backup:" } } }), BACKUP_KEEP);
+  console.log(`PASS rolling retention of ${BACKUP_KEEP} previous versions`);
 }
