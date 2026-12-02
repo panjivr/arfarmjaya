@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { INVOICE_TEMPLATES, getInvoiceTemplate, applyInvoiceTemplate } from "../src/lib/invoice-templates";
 import { contrastRatio, resolveInvoiceDesign, snapshotInvoiceSeller } from "../src/lib/invoice-design";
 import { InvoiceDocument } from "../src/components/invoice/invoice-document";
+import { PaidStamp, RECEIPT_STYLES } from "../src/components/invoice/receipt-summary";
 import { buildInvoiceSignature } from "../src/lib/invoice-sign";
 import { useUiStore } from "../src/lib/store";
 import type { Store } from "../src/lib/types";
@@ -81,8 +82,29 @@ test("receipts keep every invoice template and separately identify installment a
     design.visible.note = false;
     const html = renderToStaticMarkup(createElement(InvoiceDocument, { store: { ...store, invoiceDesign: design }, invoice: { ...invoice, receipt } }));
     for (const text of ["KUITANSI", invoice.number, invoice.lines[0].name, receipt.number, "Jumlah pembayaran ini", "Total diterima sampai pembayaran ini", "Sisa tagihan setelah pembayaran ini"]) assert.ok(html.includes(text), `${id}: missing ${text}`);
+    assert.ok(html.includes("PEMBAYARAN SEBAGIAN"));
+    assert.ok(!html.includes(">LUNAS<"));
+    assert.ok(!html.includes("Hormat kami"));
+    const paid = renderToStaticMarkup(createElement(InvoiceDocument, { store: { ...store, invoiceDesign: design }, invoice: { ...invoice, receipt: { ...receipt, balance: 0, paidToDate: invoice.total } } }));
+    assert.ok(paid.includes(">LUNAS<"), `${id}: missing paid label`);
+    assert.ok(!paid.includes("Hormat kami"));
     assert.ok(!html.includes("Referensi transaksi"));
     assert.ok(!html.includes(receipt.reference));
     assert.ok(!html.includes("Ditandatangani secara elektronik"));
   }
+});
+
+test("paid stamp designs render distinctly and store selections stay independent", () => {
+  const designs = RECEIPT_STYLES.map(({ id }) => renderToStaticMarkup(createElement(PaidStamp, { stampStyle: id })));
+  assert.equal(new Set(designs).size, 5);
+  for (const html of designs) assert.ok(html.includes(">LUNAS</span>"));
+  assert.equal(renderToStaticMarkup(createElement(PaidStamp, {})), renderToStaticMarkup(createElement(PaidStamp, { stampStyle: "outline" })));
+  const previous = useUiStore.getState().stores;
+  try {
+    useUiStore.setState({ stores: [{ ...store }, { ...store, id: "other" }] });
+    useUiStore.getState().updateStore(store.id, { receiptStampStyle: "oval" });
+    assert.equal(useUiStore.getState().stores[0].receiptStampStyle, "oval");
+    assert.equal(useUiStore.getState().stores[1].receiptStampStyle, undefined);
+    assert.equal(JSON.parse(JSON.stringify(useUiStore.getState().stores))[0].receiptStampStyle, "oval");
+  } finally { useUiStore.setState({ stores: previous }); }
 });

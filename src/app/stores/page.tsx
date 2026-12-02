@@ -12,11 +12,12 @@ import { Field, Input, Textarea } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { useUiStore } from "@/lib/store";
 import { InvoiceDesignEditor } from "@/components/invoice/invoice-design-editor";
+import { PaidStamp, RECEIPT_STYLES } from "@/components/invoice/receipt-summary";
 import { InvoiceDocument } from "@/components/invoice/invoice-document";
 import { ScaledPreview } from "@/components/ui/scaled-preview";
 import { getInvoiceTemplate } from "@/lib/invoice-templates";
 import { resolveInvoiceDesign } from "@/lib/invoice-design";
-import type { Store, StoreItem, StoreBuyer } from "@/lib/types";
+import type { Store, StoreItem, StoreBuyer, ReceiptStampStyle } from "@/lib/types";
 
 const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 
@@ -26,6 +27,7 @@ const empty = {
   paymentMethod: "Tunai / Transfer bank",
   footerText: "Terima kasih atas kepercayaan Anda berbelanja di toko kami.",
   invoiceDesign: resolveInvoiceDesign(),
+  receiptStampStyle: "outline" as ReceiptStampStyle,
   address: "",
   phone: "",
   email: "",
@@ -110,6 +112,7 @@ export default function StoresPage() {
       paymentMethod: store.paymentMethod ?? "",
       footerText: store.footerText ?? "",
       invoiceDesign: resolveInvoiceDesign(store),
+      receiptStampStyle: store.receiptStampStyle ?? "outline",
       address: store.address,
       phone: store.phone,
       email: store.email ?? "",
@@ -153,6 +156,7 @@ export default function StoresPage() {
       paymentMethod: form.paymentMethod.trim() || undefined,
       footerText: form.footerText.trim() || undefined,
       invoiceDesign: form.invoiceDesign,
+      receiptStampStyle: form.receiptStampStyle,
       address: form.address.trim(),
       phone: form.phone.trim(),
       email: form.email.trim() || undefined,
@@ -314,7 +318,19 @@ export default function StoresPage() {
           <div className="sm:col-span-2"><Field label="Catatan Default"><Textarea value={form.note} onChange={(e) => set("note", e.target.value)} placeholder="Barang yang sudah dibeli tidak bisa ditukar." /></Field></div>
           <div className="sm:col-span-2"><Field label="Ucapan penutup"><Textarea value={form.footerText} onChange={(e) => set("footerText", e.target.value)} placeholder="Terima kasih atas kepercayaan Anda." /></Field></div>
           </div>
-          <div hidden={tab !== "design"}><InvoiceDesignEditor value={form.invoiceDesign} accent={form.accent} onChange={(invoiceDesign) => setForm((f) => ({ ...f, invoiceDesign }))} /></div>
+          <div hidden={tab !== "design"} className="space-y-5">
+            <div className="rounded-lg border border-border bg-background p-4">
+              <h3 className="font-semibold">Template stempel lunas</h3>
+              <p className="mt-1 text-xs text-muted">Pilih tampilan untuk kuitansi toko ini. Stempel muncul saat tagihan sudah lunas.</p>
+              <div role="radiogroup" aria-label="Template stempel lunas" className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {RECEIPT_STYLES.map((style) => <label key={style.id} className={`flex cursor-pointer flex-col items-center gap-2 rounded-lg border p-3 ${form.receiptStampStyle === style.id ? "border-emerald-600 bg-emerald-50" : "border-border"}`}>
+                  <input type="radio" name="receiptStampStyle" value={style.id} checked={form.receiptStampStyle === style.id} onChange={() => setForm((f) => ({ ...f, receiptStampStyle: style.id }))} className="sr-only" />
+                  <PaidStamp stampStyle={style.id} /><span className="text-xs font-medium">{style.name}</span>
+                </label>)}
+              </div>
+            </div>
+            <InvoiceDesignEditor value={form.invoiceDesign} accent={form.accent} onChange={(invoiceDesign) => setForm((f) => ({ ...f, invoiceDesign }))} />
+          </div>
           <div hidden={tab !== "catalog"}>
           <div className="sm:col-span-2">
             <div className="rounded-lg border border-border bg-background p-3">

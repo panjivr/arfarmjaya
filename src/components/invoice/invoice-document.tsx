@@ -133,7 +133,7 @@ export function InvoiceDocument({ store, invoice, id }: { store?: InvoiceSeller;
             {!invoice.receipt && v.payment && (store?.paymentMethod || store?.bankInfo) && <div><p className="mb-1 font-bold" style={{ color: c.brand }}>Informasi pembayaran</p>{store.paymentMethod && <p>Metode: {store.paymentMethod}</p>}{store.bankInfo && <p className="whitespace-pre-line break-words" style={detail}>{store.bankInfo}</p>}</div>}
             {v.note && invoice.note && <div><p className="mb-1 font-bold">Catatan</p><p className="whitespace-pre-line break-words" style={{ color: c.muted }}>{invoice.note}</p></div>}
           </div>
-          {(v.signature || sig) && <div className="w-[200px] shrink-0 text-center">
+          {!invoice.receipt && (v.signature || sig) && <div className="w-[200px] shrink-0 text-center">
             <p style={{ color: c.muted }}>Hormat kami,</p>
             {sig ? <>
               <p className="mt-1 flex items-center justify-center gap-1 text-[10px]" style={{ color: c.brand }}><ShieldCheck className="h-3 w-3" /> Ditandatangani secara elektronik</p>
