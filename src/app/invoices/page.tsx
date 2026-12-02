@@ -718,6 +718,7 @@ export default function InvoicesPage() {
             ...receiptTarget.invoice,
             signature: undefined,
             receipt: {
+              stampStyle: stores.find((item) => item.id === receiptTarget.invoice.storeId)?.receiptStampStyle,
               number: `KW-${receiptTarget.invoice.number}-${receiptTarget.index + 1}`,
               date: receiptTarget.payment.date,
               paidAt: receiptTarget.payment.paidAt,
