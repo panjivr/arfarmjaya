@@ -7,8 +7,10 @@ import { aiTokenConfigured, verifyAiToken } from "../src/lib/ai-token";
 import {
   addBuyerOp, addCatalogItemOp, addInvoicePaymentOp, analyticsSummary, createInvoiceOp,
   createLetterOp, createPosSaleOp, createStoreOp, deleteInvoiceOp, invoiceDetail,
-  saveWeeklyReportOp, searchInvoices, updateInvoiceOp,
+  listStoresCompact, lookupBuyers, lookupCatalog, lookupInvoices, lookupStores,
+  saveWeeklyReportOp, searchInvoices, storeDetail, updateInvoiceOp,
 } from "../src/lib/ai-operations";
+import { parseWorkspace } from "../src/lib/workspace-data";
 import { buildInvoicePdf, buildLetterPdf, receiptDetailsFor } from "../src/lib/ai-pdf-documents";
 import type { WorkspaceData } from "../src/lib/workspace-data";
 
@@ -325,4 +327,66 @@ test("MCP bridge: password mode re-logins once on 401 and retries", async () => 
   } finally {
     server.close();
   }
+});
+
+// ── Konsistensi identitas toko (regresi: daftar vs detail bergeser) ────────
+// Produksi (3 Des 2026): list_stores memasangkan id toko dengan nama toko
+// BERIKUTNYA mulai toko ketiga (UD. GEMILANG ABADI hilang dari detail),
+// sementara detail + invoice + web sepakat pada pasangan lain. Fixture ini
+// meniru urutan produksi dan memuat lewat parseWorkspace — pemuat kanonis
+// yang sama dengan /api/state — lalu mewajibkan SEMUA proyeksi baca AI
+// (lookup, daftar ringkas, detail) sepakat pada pasangan id↔nama yang sama.
+
+function multiStoreData(): WorkspaceData {
+  return parseWorkspace({
+    settings: { companyName: "AR Farm Jaya", address: "", phone: "", taxNumber: "", currency: "IDR", lowStockThreshold: 5, expiryWarningDays: 30 },
+    products: [], movements: [],
+    stores: [
+      { id: "id-ar", name: "AR FARM JAYA", catalog: [], buyers: [{ id: "b-ar", name: "Pembeli AR" }] },
+      { id: "id-prakarsa", name: "CV. PRAKARSA", catalog: [], buyers: [] },
+      { id: "id-gemilang", name: "UD. GEMILANG ABADI", catalog: [{ id: "c-gm", name: "Gas LPG 50kg", unit: "Tabung", price: 1215000 }], buyers: [{ id: "b-gm", name: "SPPG NGASINAN" }] },
+      { id: "id-bumbu", name: "BUMBU PAWON", catalog: [], buyers: [{ id: "b-bp", name: "SPPG JORESAN MLARAK" }] },
+      { id: "id-vator", name: "VATORROHMAN BUAH", catalog: [], buyers: [] },
+    ],
+    invoices: [
+      { id: "inv-gm", number: "INV/GM/001", storeId: "id-gemilang", buyer: "SPPG NGASINAN", date: "2026-11-20", total: 500000, payments: [{ id: "p1", amount: 200000 }] },
+      { id: "inv-bp", number: "INV0377", storeId: "id-bumbu", buyer: "SPPG JORESAN MLARAK", date: "2026-12-02", total: 8622500, payments: [] },
+    ],
+  });
+}
+
+test("AI lookup: pasangan id↔nama toko sama persis dengan detail dan daftar ringkas", () => {
+  const data = multiStoreData();
+  const listed = lookupStores(data);
+  assert.equal(listed.length, 5);
+  // Pasangan eksplisit di posisi rawan geser (toko ke-3 dan ke-4).
+  assert.deepEqual(listed[2], { id: "id-gemilang", name: "UD. GEMILANG ABADI" });
+  assert.deepEqual(listed[3], { id: "id-bumbu", name: "BUMBU PAWON" });
+  // Setiap id pada daftar harus membuka detail dengan nama yang sama,
+  // dan daftar ringkas /api/ai/stores harus memberi pasangan yang sama.
+  const compact = listStoresCompact(data).map(({ id, name }) => ({ id, name }));
+  assert.deepEqual(compact, listed);
+  for (const pair of listed) {
+    assert.equal(storeDetail(data, pair.id)?.name, pair.name, `detail ${pair.id} harus bernama ${pair.name}`);
+  }
+  // Pencarian nama juga mengembalikan id pemilik nama itu sendiri.
+  assert.deepEqual(lookupStores(data, "gemilang"), [{ id: "id-gemilang", name: "UD. GEMILANG ABADI" }]);
+  assert.deepEqual(lookupStores(data, "bumbu"), [{ id: "id-bumbu", name: "BUMBU PAWON" }]);
+});
+
+test("AI lookup: katalog, pembeli, dan invoice mengikuti bucket storeId yang benar", () => {
+  const data = multiStoreData();
+  assert.deepEqual(lookupBuyers(data, "id-gemilang"), [{ id: "b-gm", name: "SPPG NGASINAN" }]);
+  assert.deepEqual(lookupBuyers(data, "id-bumbu"), [{ id: "b-bp", name: "SPPG JORESAN MLARAK" }]);
+  assert.deepEqual(lookupCatalog(data, "id-gemilang"), [{ id: "c-gm", name: "Gas LPG 50kg", unit: "Tabung", price: 1215000 }]);
+  assert.deepEqual(lookupCatalog(data, "id-bumbu"), []);
+  assert.equal(lookupCatalog(data, "id-tidak-ada"), null);
+  assert.equal(lookupBuyers(data, "id-tidak-ada"), null);
+  const gm = lookupInvoices(data, "id-gemilang");
+  assert.equal(gm.length, 1);
+  assert.equal(gm[0].number, "INV/GM/001");
+  assert.equal(gm[0].paid, 200000);
+  const bp = lookupInvoices(data, "id-bumbu");
+  assert.equal(bp.length, 1);
+  assert.equal(bp[0].number, "INV0377");
 });
