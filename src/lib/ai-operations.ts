@@ -455,6 +455,53 @@ export function storeDetail(data: WorkspaceData, id: string): Omit<Store, "logo"
   return rest;
 }
 
+// ── Proyeksi lookup ringkas (dipakai /api/ai/lookup) ────────────────────────
+// PENTING: proyeksi ini SENGAJA hidup di file yang sama dan membaca objek
+// WorkspaceData yang sama dengan listStoresCompact/storeDetail di atas.
+// Route lookup dulu membaca blob mentah sendiri (cast tanpa parseWorkspace,
+// cache terpisah) sehingga daftar tokonya bisa berbeda dari detail toko;
+// sekarang semua jalur baca AI berbagi satu sumber yang sama persis dengan
+// yang dilayani /api/state ke web. Pasangan id↔nama selalu diambil dari
+// objek toko yang sama — tidak pernah dizip dari dua daftar terpisah.
+const LOOKUP_CAP = 20;
+const lookupQuery = (q: string) => q.trim().toLocaleLowerCase("id").slice(0, 100);
+
+export function lookupStores(data: WorkspaceData, q = "") {
+  const query = lookupQuery(q);
+  return list<Store>(data, "stores")
+    .filter((s) => matches(query, s.name))
+    .slice(0, LOOKUP_CAP)
+    .map(({ id, name }) => ({ id, name }));
+}
+
+export function lookupCatalog(data: WorkspaceData, storeId: string, q = "") {
+  const store = list<Store>(data, "stores").find((s) => s.id === storeId);
+  if (!store) return null;
+  const query = lookupQuery(q);
+  return (store.catalog ?? [])
+    .filter((x) => matches(query, x.name))
+    .slice(0, LOOKUP_CAP)
+    .map(({ id, name, unit, price }) => ({ id, name, unit, price }));
+}
+
+export function lookupBuyers(data: WorkspaceData, storeId: string, q = "") {
+  const store = list<Store>(data, "stores").find((s) => s.id === storeId);
+  if (!store) return null;
+  const query = lookupQuery(q);
+  return (store.buyers ?? [])
+    .filter((x) => matches(query, x.name))
+    .slice(0, LOOKUP_CAP)
+    .map(({ id, name }) => ({ id, name }));
+}
+
+export function lookupInvoices(data: WorkspaceData, storeId = "", q = "") {
+  const query = lookupQuery(q);
+  return list<Invoice>(data, "invoices")
+    .filter((x) => (!storeId || x.storeId === storeId) && (matches(query, x.number) || matches(query, x.buyer)))
+    .slice(0, LOOKUP_CAP)
+    .map((x) => ({ id: x.id, number: x.number, storeId: x.storeId, buyer: x.buyer, date: x.date, total: x.total, paid: invoicePaid(x) }));
+}
+
 export function searchLetters(data: WorkspaceData, opts: { q?: string; storeId?: string; limit?: number | null; offset?: number | null }) {
   const q = (opts.q ?? "").trim().toLocaleLowerCase("id");
   const filtered = list<OfficialLetter>(data, "letters").filter((x) => (!opts.storeId || x.storeId === opts.storeId) && matches(q, x.number, x.recipient));
