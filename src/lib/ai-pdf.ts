@@ -86,6 +86,28 @@ export class PdfDocument {
     return this;
   }
 
+  /**
+   * Gambar matriks QR sebagai satu path terisi: setiap modul gelap adalah
+   * persegi vektor (tajam pada resolusi cetak berapa pun, seperti web yang
+   * memakai imageRendering pixelated). `size` adalah sisi total termasuk
+   * zona tenang (quiet zone) di keempat sisi. yTop diukur dari atas.
+   */
+  qr(x: number, yTop: number, size: number, moduleCount: number, isDark: (row: number, col: number) => boolean, quietModules = 4) {
+    const cell = size / (moduleCount + quietModules * 2);
+    const parts: string[] = [this.colorCmd({ r: 0, g: 0, b: 0 })];
+    for (let row = 0; row < moduleCount; row++) {
+      for (let col = 0; col < moduleCount; col++) {
+        if (!isDark(row, col)) continue;
+        const rx = x + (col + quietModules) * cell;
+        const ry = this.pageHeight - (yTop + (row + quietModules) * cell) - cell;
+        parts.push(`${rx.toFixed(2)} ${ry.toFixed(2)} ${cell.toFixed(2)} ${cell.toFixed(2)} re`);
+      }
+    }
+    parts.push("f");
+    this.ops.push(parts.join("\n"));
+    return this;
+  }
+
   line(x1: number, yTop: number, x2: number, color: PdfColor, lineWidth = 0.7) {
     const y = this.pageHeight - yTop;
     this.ops.push(`${this.colorCmd(color, true)}\n${lineWidth} w\n${x1.toFixed(1)} ${y.toFixed(1)} m ${x2.toFixed(1)} ${y.toFixed(1)} l S`);

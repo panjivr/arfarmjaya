@@ -12,6 +12,10 @@ import {
 } from "../src/lib/ai-operations";
 import { parseWorkspace } from "../src/lib/workspace-data";
 import { buildInvoicePdf, buildLetterPdf, receiptDetailsFor } from "../src/lib/ai-pdf-documents";
+import { invoiceQrPayload } from "../src/lib/invoice-sign";
+import { letterQrPayload } from "../src/lib/letter-sign";
+import { resolveLetterChrome } from "../src/lib/letters";
+import qrcode from "qrcode-generator";
 import type { WorkspaceData } from "../src/lib/workspace-data";
 
 const ACTOR = "AI (API)";
@@ -240,6 +244,103 @@ test("AI PDF: invoice, receipt and letter are real PDFs with web-matching conten
   const letterPdf = buildLetterPdf(letter, store);
   assert.equal(letterPdf.subarray(0, 5).toString("latin1"), "%PDF-");
   assert.match(pdfText(letterPdf), /SPPG Ngasinan/);
+});
+
+// ── QR verifikasi pada PDF ──────────────────────────────────────────────────
+
+/**
+ * Ambil matriks QR dari stream PDF: persegi kecil sama sisi (modul QR) adalah
+ * satu-satunya bentuk seperti itu di dokumen ini. Koordinat PDF y terbalik —
+ * baris 0 matriks punya y terbesar. Mengembalikan null bila tidak ada QR.
+ */
+function extractQrMatrix(pdf: Buffer): boolean[][] | null {
+  const re = /([\d.]+) ([\d.]+) ([\d.]+) ([\d.]+) re/g;
+  const cells: { x: number; y: number; s: number }[] = [];
+  let m: RegExpExecArray | null;
+  const text = pdfText(pdf);
+  while ((m = re.exec(text))) {
+    const [x, y, w, h] = m.slice(1).map(Number);
+    if (Math.abs(w - h) < 0.01 && w > 0.5 && w < 3) cells.push({ x, y, s: w });
+  }
+  if (!cells.length) return null;
+  const cell = cells[0].s;
+  const minX = Math.min(...cells.map((c) => c.x));
+  const maxX = Math.max(...cells.map((c) => c.x));
+  const maxY = Math.max(...cells.map((c) => c.y));
+  const count = Math.round((maxX - minX) / cell) + 1;
+  const matrix = Array.from({ length: count }, () => Array<boolean>(count).fill(false));
+  for (const c of cells) {
+    const col = Math.round((c.x - minX) / cell);
+    const row = Math.round((maxY - c.y) / cell);
+    matrix[row][col] = true;
+  }
+  return matrix;
+}
+
+function expectedQrMatrix(payload: string): boolean[][] {
+  const qr = qrcode(0, "M");
+  qr.addData(payload);
+  qr.make();
+  const count = qr.getModuleCount();
+  return Array.from({ length: count }, (_, r) => Array.from({ length: count }, (_, c) => qr.isDark(r, c)));
+}
+
+const fakeSignature = {
+  signedBy: "Admin AR Farm Jaya",
+  signedAt: "2026-12-03T01:17:00.000Z",
+  hash: "f671fb8489e4".padEnd(64, "0"),
+  code: "GA-F671-FB84-89E4",
+  algo: "SHA-256",
+};
+
+test("AI PDF QR: signed invoice carries the exact web QR matrix; unsigned has none", () => {
+  const data = workspace();
+  const inv = createInvoiceOp(data, invoiceInput, ACTOR).value!;
+  const stored = invoiceDetail(data, inv.id)!;
+
+  const signedPdf = buildInvoicePdf({ ...stored, signature: fakeSignature }, stored.seller);
+  const payload = invoiceQrPayload({ ...stored, storeName: stored.seller?.name ?? "" }, fakeSignature);
+  assert.match(payload, / e-TTD\nNo:INVAL0001\nRp70\.000\nKode:GA-F671-FB84-89E4$/);
+  assert.deepEqual(extractQrMatrix(signedPdf), expectedQrMatrix(payload));
+  // Kode & hash teks tetap tercetak di samping QR.
+  assert.match(pdfText(signedPdf), /GA-F671-FB84-89E4/);
+
+  const unsignedPdf = buildInvoicePdf(stored, stored.seller);
+  assert.equal(extractQrMatrix(unsignedPdf), null);
+});
+
+test("AI PDF QR: receipt of a signed invoice has no QR (mirrors web); signed letter has the web QR", () => {
+  const data = workspace();
+  const inv = createInvoiceOp(data, invoiceInput, ACTOR).value!;
+  addInvoicePaymentOp(data, inv.id, { date: "2026-12-03", amount: 70000, method: "Transfer", reference: "TRX-9", evidenceLocation: "Drive/Bukti" }, ACTOR);
+  const stored = invoiceDetail(data, inv.id)!;
+  const signed = { ...stored, signature: fakeSignature };
+  const store = (data.stores as { id: string }[])[0] as never;
+
+  const receipt = receiptDetailsFor(signed, 0)!;
+  const receiptPdf = buildInvoicePdf(signed, signed.seller, receipt);
+  assert.equal(extractQrMatrix(receiptPdf), null);
+
+  const letter = createLetterOp(data, {
+    storeId: "toko-1", recipient: "SPPG Ngasinan", place: "Ponorogo", date: "2026-12-03", subject: "",
+    opening: "Dengan hormat.", closing: "Terima kasih.",
+    lines: [{ name: "Beras", quantity: 5, unit: "Kg", note: "", amount: 70000 }],
+  }, ACTOR).value!;
+  const signedLetter = { ...letter, signature: fakeSignature };
+  const letterPdf = buildLetterPdf(signedLetter, store);
+  const chrome = resolveLetterChrome(signedLetter);
+  const payload = letterQrPayload({
+    number: signedLetter.number, storeName: "AR Farm Jaya", recipient: signedLetter.recipient,
+    place: signedLetter.place, date: signedLetter.date, dueDate: signedLetter.dueDate,
+    subject: signedLetter.subject, reference: signedLetter.reference, opening: signedLetter.opening,
+    closing: signedLetter.closing, lines: signedLetter.lines, total: signedLetter.total,
+    purpose: chrome.id, heading: chrome.heading, code: chrome.code, columns: chrome.columns,
+    totalLabel: chrome.totalLabel, paymentTitle: chrome.paymentTitle, signOff: chrome.signOff,
+  }, fakeSignature);
+  assert.deepEqual(extractQrMatrix(letterPdf), expectedQrMatrix(payload));
+
+  const unsignedLetterPdf = buildLetterPdf(letter, store);
+  assert.equal(extractQrMatrix(unsignedLetterPdf), null);
 });
 
 // ── Jembatan MCP ────────────────────────────────────────────────────────────
