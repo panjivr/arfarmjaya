@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { currentSession } from "@/lib/session-server";
+import { authorizeAi } from "@/lib/ai-auth";
 import type { Invoice, Store } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -8,12 +8,12 @@ export const runtime = "nodejs";
 let cache: { updatedAt: string; stores: Store[]; invoices: Invoice[] } | null = null;
 
 // This endpoint never returns the workspace itself, logos, credentials, or audit logs.
+// Auth: Bearer token AI (ARFARM_AI_TOKEN) ATAU sesi Admin Utama aktif —
+// authorizeAi memeriksa keduanya (lihat src/lib/ai-auth.ts).
 export async function GET(request: Request) {
-  const session = await currentSession();
-  if (!session || session.role !== "ADMIN_UTAMA") return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const auth = await authorizeAi(request);
+  if (!auth) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   if (!prisma) return NextResponse.json({ error: "database_unavailable" }, { status: 503 });
-  const account = await prisma.appUser.findUnique({ where: { id: session.uid }, select: { active: true, role: true } });
-  if (!account?.active || account.role !== "ADMIN_UTAMA") return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   const url = new URL(request.url);
   const kind = url.searchParams.get("kind");
   const q = (url.searchParams.get("q") ?? "").trim().toLocaleLowerCase("id").slice(0, 100);
