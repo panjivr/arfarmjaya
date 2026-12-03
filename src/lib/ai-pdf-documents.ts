@@ -4,15 +4,39 @@
 // kolom (InvoiceDesign.visible), terbilang, dan blok tanda tangan yang sama.
 // Mesin web mencetak lewat peramban; di server tidak ada mesin peramban/PDF
 // di dependensi aplikasi, jadi PDF ditulis langsung oleh lib/ai-pdf.ts
-// (font inti Helvetica). Logo gambar dan QR verifikasi tidak digambar ulang
-// di PDF server — kode & hash TTE tetap dicetak sebagai teks persis seperti
-// di web, sehingga dokumen tetap dapat dicocokkan.
+// (font inti Helvetica). Logo gambar toko tidak digambar ulang di PDF server,
+// tetapi QR verifikasi DIGAMBAR sebagai vektor dari matriks yang sama dengan
+// web (pustaka qrcode-generator + payload lib/invoice-sign & lib/letter-sign),
+// dan kode & hash TTE tetap dicetak sebagai teks persis seperti di web,
+// sehingga dokumen tetap dapat dicocokkan dan dipindai.
+import qrcode from "qrcode-generator";
 import { resolveInvoiceDesign } from "@/lib/invoice-design";
 import { invoiceInWords, invoiceLineTotal } from "@/lib/invoices";
+import { invoiceQrPayload } from "@/lib/invoice-sign";
 import { formatLongDate, resolveLetterChrome, terbilang } from "@/lib/letters";
+import { letterQrPayload } from "@/lib/letter-sign";
 import type { Invoice, InvoicePayment, InvoiceSeller, OfficialLetter, Store } from "@/lib/types";
 import { currency, formatDate, formatDateTime, numberFmt } from "@/lib/utils";
 import { hexColor, PdfDocument, textWidth, wrapText } from "@/lib/ai-pdf";
+
+/** Sisi QR (pt) termasuk zona tenang — setara QR 80px pada dokumen web saat dicetak A4. */
+const QR_SIZE = 64;
+
+/**
+ * Matriks QR dari payload — pustaka & cara panggil yang sama persis dengan
+ * komponen web (qrcode(0, "M"), addData, make), jadi hasil pindai identik.
+ * Null bila payload gagal dibuat (sama seperti web yang menyembunyikan QR).
+ */
+function qrMatrix(payload: string): { count: number; isDark: (row: number, col: number) => boolean } | null {
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(payload);
+    qr.make();
+    return { count: qr.getModuleCount(), isDark: (row, col) => qr.isDark(row, col) };
+  } catch {
+    return null;
+  }
+}
 
 const MARGIN = 40;
 const BLACK = hexColor("#0f172a");
@@ -203,19 +227,30 @@ export function buildInvoicePdf(invoice: Invoice, store: InvoiceSeller | undefin
     leftY = doc.paragraph(invoice.note, MARGIN, leftY + 15, W * 0.55, { size: 9.5, color: muted });
   }
   const sig = receipt ? undefined : invoice.signature;
+  let sigBottom = closeY + 82;
   if (!receipt && (v.signature || sig)) {
     const sx = MARGIN + W - 170;
     doc.text("Hormat kami,", sx + 85, closeY, { size: 9.5, color: muted, align: "center" });
     if (sig) {
       doc.text("Ditandatangani secara elektronik", sx + 85, closeY + 14, { size: 8.5, color: brand, align: "center" });
-      doc.text(sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 52, { size: 9.5, bold: true, color: text, align: "center" });
-      doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 65, { size: 8.5, color: muted, align: "center" });
+      // QR verifikasi di tengah kolom tanda tangan, persis seperti web:
+      // di bawah label elektronik, di atas nama penanda tangan.
+      const matrix = qrMatrix(invoiceQrPayload({ ...invoice, storeName: store?.name ?? "" }, sig));
+      if (matrix) {
+        doc.qr(sx + 85 - QR_SIZE / 2, closeY + 26, QR_SIZE, matrix.count, matrix.isDark);
+        doc.text(sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 96, { size: 9.5, bold: true, color: text, align: "center" });
+        doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 109, { size: 8.5, color: muted, align: "center" });
+        sigBottom = closeY + 124;
+      } else {
+        doc.text(sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 52, { size: 9.5, bold: true, color: text, align: "center" });
+        doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 65, { size: 8.5, color: muted, align: "center" });
+      }
     } else {
       doc.line(sx + 10, closeY + 62, sx + 160, border, 0.7);
       doc.text(store?.signatureName || store?.name || "", sx + 85, closeY + 66, { size: 9.5, bold: true, color: text, align: "center" });
     }
   }
-  y = Math.max(leftY, closeY + 82);
+  y = Math.max(leftY, sigBottom);
   if (v.footer && store?.footerText) {
     y = doc.paragraph(store.footerText, MARGIN, y + 4, W, { size: 9.5, color: hexColor(c.footer) });
   }
@@ -322,9 +357,39 @@ export function buildLetterPdf(letter: OfficialLetter, store: Store | undefined)
   doc.text(chrome.signOff, sx + 95, y + 13, { size: 10, color: MUTED, align: "center" });
   if (sig) {
     doc.text("Ditandatangani secara elektronik", sx + 95, y + 28, { size: 9, color: hexColor("#15803d"), align: "center" });
-    doc.text(sig.signedBy || signer, sx + 95, y + 66, { size: 10.5, bold: true, color: BLACK, align: "center" });
-    doc.text(formatDateTime(sig.signedAt), sx + 95, y + 79, { size: 9, color: MUTED, align: "center" });
-    y += 96;
+    // QR verifikasi di tengah kolom tanda tangan, persis seperti web:
+    // payload dirakit dari objek yang sama dengan LetterDocument.
+    const matrix = qrMatrix(letterQrPayload({
+      number: letter.number,
+      storeName: store?.name ?? letter.storeName,
+      recipient: letter.recipient,
+      place: letter.place,
+      date: letter.date,
+      dueDate: letter.dueDate,
+      subject: letter.subject,
+      reference: letter.reference,
+      opening: letter.opening,
+      closing: letter.closing,
+      lines: letter.lines,
+      total: letter.total,
+      purpose: chrome.id,
+      heading: chrome.heading,
+      code: chrome.code,
+      columns: chrome.columns,
+      totalLabel: chrome.totalLabel,
+      paymentTitle: chrome.paymentTitle,
+      signOff: chrome.signOff,
+    }, sig));
+    if (matrix) {
+      doc.qr(sx + 95 - QR_SIZE / 2, y + 40, QR_SIZE, matrix.count, matrix.isDark);
+      doc.text(sig.signedBy || signer, sx + 95, y + 108, { size: 10.5, bold: true, color: BLACK, align: "center" });
+      doc.text(formatDateTime(sig.signedAt), sx + 95, y + 121, { size: 9, color: MUTED, align: "center" });
+      y += 138;
+    } else {
+      doc.text(sig.signedBy || signer, sx + 95, y + 66, { size: 10.5, bold: true, color: BLACK, align: "center" });
+      doc.text(formatDateTime(sig.signedAt), sx + 95, y + 79, { size: 9, color: MUTED, align: "center" });
+      y += 96;
+    }
     doc.line(MARGIN, y, MARGIN + W, hexColor("#f1f5f9"), 0.7);
     doc.text(`Verifikasi TTE · Kode: ${sig.code} · Algoritma: ${sig.algo}`, MARGIN, y + 5, { size: 7.5, color: MUTED });
     y = doc.paragraph(`Hash: ${sig.hash}`, MARGIN, y + 16, W, { size: 7.5, color: MUTED });
