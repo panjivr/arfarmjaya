@@ -25,8 +25,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { EventSponsorDocument } from "@/components/report/event-sponsor-document";
 import { useUiStore } from "@/lib/store";
-import { formatDate, printDocument } from "@/lib/utils";
-import { DEFAULT_REPORT_THEME, DELIVERABLE_STATUSES, HEX_COLOR, REPORT_PRESETS, deliverableSummary, resolveReportTheme } from "@/lib/event-reports";
+import { compressImage, formatDate, printDocument } from "@/lib/utils";
+import { DEFAULT_REPORT_THEME, DELIVERABLE_STATUSES, HEX_COLOR, REPORT_IMAGE_LIMIT, REPORT_PRESETS, deliverableSummary, isReportImage, resolveReportTheme } from "@/lib/event-reports";
 import type {
   DeliverableStatus,
   EventDeliverable,
@@ -122,6 +122,7 @@ export default function EventReportsPage() {
   const [printTarget, setPrintTarget] = useState<{ event: SponsorEvent; sponsor: EventSponsor } | null>(null);
   const [theme, setTheme] = useState<EventReportTheme>(DEFAULT_REPORT_THEME);
   const [printing, setPrinting] = useState(false);
+  const [assetBusy, setAssetBusy] = useState(false);
   const [query, setQuery] = useState("");
   const term = query.trim().toLocaleLowerCase("id-ID");
   const visibleEvents = events.filter((event) => [event.name, event.location, event.organizer, ...event.sponsors.map((s) => s.name)]
@@ -139,7 +140,7 @@ export default function EventReportsPage() {
   }
 
   async function printSponsorReport() {
-    if (!printTarget || printing) return;
+    if (!printTarget || printing || assetBusy) return;
     setPrinting(true);
     const previousTitle = document.title;
     try {
@@ -170,7 +171,7 @@ export default function EventReportsPage() {
   }
 
   function saveTheme() {
-    if (!printTarget) return;
+    if (!printTarget || assetBusy) return;
     const latest = events.find((e) => e.id === printTarget.event.id);
     if (!latest) {
       toast.error("Event tidak lagi tersedia.");
@@ -344,17 +345,17 @@ export default function EventReportsPage() {
         </div>
       </Modal>
 
-      <Modal open={Boolean(printTarget)} onClose={() => { if (!printing) setPrintTarget(null); }}
+      <Modal open={Boolean(printTarget)} onClose={() => { if (!printing && !assetBusy) setPrintTarget(null); }}
         title="Pratinjau Laporan Sponsor" size="xl" description={printTarget ? `${printTarget.event.name} · ${printTarget.sponsor.name}` : undefined}>
         {printTarget && (
           <div className="grid min-w-0 gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
             <div className="min-w-0 rounded-xl border border-border bg-card p-4 lg:self-start">
               <h3 className="font-bold">Desain dokumen</h3>
               <p className="mb-4 mt-1 text-xs text-muted">Penyesuaian langsung terlihat di pratinjau. Simpan untuk memakai tema ini pada sponsor lain di event yang sama.</p>
-              <ThemeControls theme={theme} onChange={setTheme} disabled={printing} />
+              <ThemeControls theme={theme} onChange={setTheme} disabled={printing || assetBusy} onAssetBusy={setAssetBusy} />
               <div className="mt-4 grid gap-2">
-                <Button disabled={printing} onClick={printSponsorReport}><Printer className="h-4 w-4" /> {printing ? "Menyiapkan…" : "Cetak / Simpan PDF"}</Button>
-                <Button disabled={printing} variant="secondary" onClick={saveTheme}><Save className="h-4 w-4" /> Simpan tema event</Button>
+                <Button disabled={printing || assetBusy} onClick={printSponsorReport}><Printer className="h-4 w-4" /> {printing ? "Menyiapkan…" : "Cetak / Simpan PDF"}</Button>
+                <Button disabled={printing || assetBusy} variant="secondary" onClick={saveTheme}><Save className="h-4 w-4" /> Simpan tema event</Button>
               </div>
             </div>
             <div className="min-w-0 rounded-xl bg-slate-200 p-2 sm:p-4 dark:bg-slate-900" aria-label="Isi dokumen PDF">
@@ -648,7 +649,30 @@ function SponsorEditor({
   );
 }
 
-function ThemeControls({ theme, onChange, disabled }: { theme: EventReportTheme; onChange: (theme: EventReportTheme) => void; disabled: boolean }) {
+function ThemeControls({ theme, onChange, disabled, onAssetBusy }: {
+  theme: EventReportTheme; onChange: React.Dispatch<React.SetStateAction<EventReportTheme>>;
+  disabled: boolean; onAssetBusy: (value: boolean) => void;
+}) {
+  async function setArtwork(file: File, kind: keyof typeof REPORT_IMAGE_LIMIT) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 15 * 1024 * 1024) {
+      toast.error("Pilih JPG, PNG, atau WebP dengan ukuran maksimal 15 MB.");
+      return;
+    }
+    onAssetBusy(true);
+    try {
+      const result = await compressImage(file, { maxSide: kind === "coverImage" ? 1700 : 520, targetLen: REPORT_IMAGE_LIMIT[kind] });
+      if (!isReportImage(result, kind)) {
+        toast.error("Gambar belum muat. Coba gambar yang lebih kecil.");
+        return;
+      }
+      onChange((current) => ({ ...current, [kind]: result }));
+    } catch {
+      toast.error("Gambar tidak bisa dibaca. Coba berkas lain.");
+    } finally {
+      onAssetBusy(false);
+    }
+  }
+
   return (
     <fieldset disabled={disabled} className="grid gap-4">
       <div>
@@ -676,6 +700,34 @@ function ThemeControls({ theme, onChange, disabled }: { theme: EventReportTheme;
           <option value="minimal">Minimal / hemat tinta</option>
         </Select>
       </Field>
+      <details className="rounded-lg border border-border p-3" open={theme.coverImage || theme.eventLogo ? true : undefined}>
+        <summary className="cursor-pointer font-semibold">Identitas di sampul</summary>
+        <div className="mt-3 grid gap-3">
+          <Field label="Label dokumen">
+            <Input value={theme.documentLabel ?? ""} maxLength={60} placeholder="Laporan realisasi kemitraan"
+              onChange={(e) => onChange({ ...theme, documentLabel: e.target.value })} />
+          </Field>
+          {(["eventLogo", "coverImage"] as const).map((kind) => (
+            <div key={kind} className="grid gap-1.5">
+              <Field label={kind === "eventLogo" ? "Logo event" : "Foto / key visual sampul"}>
+                <input type="file" accept="image/jpeg,image/png,image/webp" className="block w-full text-xs text-muted file:mr-2 file:rounded file:border-0 file:bg-primary/10 file:px-2 file:py-2 file:font-semibold file:text-primary"
+                  onChange={(e) => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (file) void setArtwork(file, kind); }} />
+              </Field>
+              {theme[kind] && <Button variant="ghost" className="h-8 justify-start px-1 text-xs" onClick={() => onChange({ ...theme, [kind]: undefined })}>
+                <Trash2 className="h-3.5 w-3.5" /> Hapus {kind === "eventLogo" ? "logo" : "foto sampul"}
+              </Button>}
+            </div>
+          ))}
+          {theme.coverImage && (
+            <Field label="Penempatan gambar">
+              <Select value={theme.coverFit ?? "cover"} onChange={(e) => onChange({ ...theme, coverFit: e.target.value === "contain" ? "contain" : "cover" })}>
+                <option value="cover">Penuhi bingkai (dipotong)</option>
+                <option value="contain">Tampilkan utuh</option>
+              </Select>
+            </Field>
+          )}
+        </div>
+      </details>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={theme.hideEmpty}
         onChange={(e) => onChange({ ...theme, hideEmpty: e.target.checked })} /> Sembunyikan bagian kosong</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={theme.showContact}

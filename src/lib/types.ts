@@ -662,6 +662,10 @@ export type EventReportTheme = {
   layout: "editorial" | "minimal";
   hideEmpty: boolean;
   showContact: boolean;
+  coverImage?: string;
+  coverFit?: "contain" | "cover";
+  eventLogo?: string;
+  documentLabel?: string;
 };
 
 /** Data yang dikirim saat membuat atau memperbarui event sponsor. */

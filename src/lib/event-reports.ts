@@ -18,12 +18,23 @@ export const REPORT_PRESETS = [
 ] as const;
 
 export const HEX_COLOR = /^#[\da-f]{6}$/i;
+export const REPORT_IMAGE_LIMIT = { coverImage: 180_000, eventLogo: 38_000 } as const;
+const rasterDataUrl = /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/]+={0,2}$/i;
+
+export function isReportImage(value: unknown, kind: keyof typeof REPORT_IMAGE_LIMIT): value is string {
+  return typeof value === "string" && value.length <= REPORT_IMAGE_LIMIT[kind] && rasterDataUrl.test(value);
+}
+
 const themeSchema = z.object({
   primary: z.string().regex(HEX_COLOR),
   accent: z.string().regex(HEX_COLOR),
   layout: z.enum(["editorial", "minimal"]),
   hideEmpty: z.boolean(),
   showContact: z.boolean(),
+  coverImage: z.string().refine((value) => isReportImage(value, "coverImage"), "Foto sampul tidak valid atau terlalu besar.").optional(),
+  coverFit: z.enum(["contain", "cover"]).optional(),
+  eventLogo: z.string().refine((value) => isReportImage(value, "eventLogo"), "Logo tidak valid atau terlalu besar.").optional(),
+  documentLabel: z.string().trim().max(60).optional(),
 }).strict();
 
 export const DEFAULT_REPORT_THEME: EventReportTheme = {

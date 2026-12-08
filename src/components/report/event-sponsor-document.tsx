@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { EventReportTheme, EventSponsor, SponsorEvent } from "@/lib/types";
-import { DELIVERABLE_STATUSES, deliverableSummary, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
+import { DELIVERABLE_STATUSES, deliverableSummary, isReportImage, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
 import { formatLongDate } from "@/lib/letters";
 import { numberFmt } from "@/lib/utils";
 
@@ -23,7 +23,7 @@ function EvidenceLink({ url, children }: { url?: string; children: ReactNode }) 
   return href ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : null;
 }
 
-function Proof({ url, caption }: { url: string; caption: string }) {
+function Proof({ url, caption, number }: { url: string; caption: string; number: number }) {
   const href = reportLink(url);
   const [failed, setFailed] = useState<string>();
   if (!href) return null;
@@ -33,7 +33,7 @@ function Proof({ url, caption }: { url: string; caption: string }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img src={href} alt={caption} referrerPolicy="no-referrer" onError={() => setFailed(href)} />
       )}
-      <figcaption><strong>{caption}</strong><br /><EvidenceLink url={href}>{failed === href ? "Foto tidak tampil · buka tautan sumber" : "Buka tautan sumber"}</EvidenceLink></figcaption>
+      <figcaption><span className="event-proof-number">B{String(number).padStart(2, "0")}</span><div><strong>{caption}</strong><br /><EvidenceLink url={href}>{failed === href ? "Foto tidak tampil · buka tautan sumber" : "Buka tautan sumber"}</EvidenceLink></div></figcaption>
     </figure>
   );
 }
@@ -53,10 +53,14 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
   const deliverableProof = sponsor.deliverables.flatMap((d, i) => reportLink(d.photoUrl) ? [{ key: `d-${d.id}`, url: d.photoUrl!, caption: `Bukti ${i + 1} · ${d.promise}` }] : []);
   const exposureProof = sponsor.exposurePoints.flatMap((p) => reportLink(p.photoUrl) ? [{ key: `p-${p.id}`, url: p.photoUrl!, caption: p.point }] : []);
   const photos = [...deliverableProof, ...exposureProof];
+  const coverImage = isReportImage(t.coverImage, "coverImage") ? t.coverImage : undefined;
+  const eventLogo = isReportImage(t.eventLogo, "eventLogo") ? t.eventLogo : undefined;
+  const documentLabel = t.documentLabel?.trim() || "Laporan Realisasi Kemitraan";
+  const followUp = sum.counts["Sebagian"] + sum.counts["Tidak terpenuhi"];
   const vars = { "--event-primary": t.primary, "--event-accent": t.accent, "--event-cover-ink": reportInk(t.primary), "--event-accent-ink": reportInk(t.accent) } as CSSProperties;
   return (
     <article className={`report-doc event-doc event-doc--${t.layout}`} style={vars}>
-      <header className="event-doc-cover">
+      <header className={`event-doc-cover${coverImage ? " event-doc-cover--artwork" : ""}`}>
         <svg aria-hidden="true" className="event-cover-motif" viewBox="0 0 360 690" preserveAspectRatio="xMaxYMid slice">
           <g fill="none" stroke="currentColor" strokeWidth="1.4">
             <path d="M395 40C147 47 178 247 352 300S502 533 301 609 87 803 352 806" />
@@ -72,14 +76,24 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
         </svg>
         <div className="event-cover-content">
           <div className="event-cover-top">
-            <p><b aria-hidden="true" /> Laporan pasca-acara</p>
+            <div className="event-cover-brand">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {eventLogo && <img src={eventLogo} alt="Logo acara" />}
+              <p><b aria-hidden="true" /> Laporan pasca-acara</p>
+            </div>
             <span>{event.startDate.slice(0, 4)}</span>
           </div>
           <div className="event-cover-title">
-            <p className="event-doc-kicker">Laporan sponsor</p>
+            <p className="event-doc-kicker">{documentLabel}</p>
             <h1>{event.name}</h1>
             <p className="event-cover-period">{period}<br />{event.location}</p>
           </div>
+          {coverImage && (
+            <div className={`event-cover-artwork event-cover-artwork--${t.coverFit ?? "cover"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={coverImage} alt="Key visual atau dokumentasi acara" />
+            </div>
+          )}
           <div className="event-cover-bottom">
             <div className="event-doc-recipient">
               <span className="event-cover-label">Disiapkan untuk</span>
@@ -117,7 +131,7 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
         </Section>
       )}
 
-      <Section title="Komitmen vs Realisasi">
+      <Section title="Realisasi Komitmen Sponsor">
         {sum.total ? <>
           <div className="event-doc-progress">
             <div className="event-doc-progress-head"><strong>{Math.round(sum.done / sum.total * 100)}%</strong><span>komitmen terpenuhi atau terlampaui<br /><b>{sum.done} dari {sum.total} komitmen</b></span></div>
@@ -128,6 +142,9 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
               {DELIVERABLE_STATUSES.map((s, i) => <li key={s}><i style={{ backgroundColor: STATUS_TONES[i] }} aria-hidden="true" /><b>{sum.counts[s]}</b> {s}</li>)}
             </ul>
           </div>
+          {followUp > 0 && <p className="event-doc-follow-up">
+            <strong>Perlu ditinjau:</strong> {followUp} komitmen berstatus sebagian atau tidak terpenuhi. Lihat catatan realisasi di bawah.
+          </p>}
           <table className="event-doc-table">
             <thead><tr><th scope="col">No.</th><th scope="col">Komitmen & status</th><th scope="col">Realisasi & bukti</th></tr></thead>
             <tbody>{sponsor.deliverables.map((d, i) => (
@@ -135,7 +152,7 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
                 <td>{d.realization || "Belum dicatat"}
                   {d.placement && <span className="event-doc-detail">Titik: {d.placement}</span>}
                   {d.reason && <span className="event-doc-detail">Catatan: {d.reason}</span>}
-                  <EvidenceLink url={d.photoUrl}>Buka bukti {i + 1}</EvidenceLink>
+                  {reportLink(d.photoUrl) && <EvidenceLink url={d.photoUrl}>Bukti B{String(deliverableProof.findIndex((p) => p.key === `d-${d.id}`) + 1).padStart(2, "0")}</EvidenceLink>}
                 </td></tr>
             ))}</tbody>
           </table>
@@ -147,7 +164,7 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
           {sponsor.exposurePoints.length > 0 && <ul className="event-doc-list">{sponsor.exposurePoints.map((p) =>
             <li key={p.id}><strong>{p.point}</strong>{p.note && <span className="event-doc-detail">{p.note}</span>}</li>
           )}</ul>}
-          {photos.length > 0 ? <div className="event-doc-gallery">{photos.map((p) => <Proof key={p.key} url={p.url} caption={p.caption} />)}</div> : empty("Belum ada foto bukti yang bisa ditampilkan.")}
+          {photos.length > 0 ? <div className="event-doc-gallery">{photos.map((p, i) => <Proof key={p.key} url={p.url} caption={p.caption} number={i + 1} />)}</div> : empty("Belum ada foto bukti yang bisa ditampilkan.")}
         </Section>
       )}
 
