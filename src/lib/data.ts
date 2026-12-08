@@ -8,6 +8,7 @@ import {
   ClipboardList,
   FileBarChart,
   FileText,
+  Handshake,
   Mail,
   LayoutDashboard,
   PackageCheck,
@@ -90,6 +91,7 @@ const allNavigation: NavItem[] = [
 
 
   { label: "Laporan Mingguan", href: "/weekly-report", icon: Sprout, adminOnly: false, group: "Laporan" },
+  { label: "Laporan Event", href: "/event-reports", icon: Handshake, adminOnly: false, group: "Laporan" },
   { label: "Laporan Stok", href: "/reports", icon: FileBarChart, adminOnly: false, group: "Laporan" },
   { label: "Analitik", href: "/analytics", icon: BarChart3, adminOnly: false, group: "Laporan" },
 

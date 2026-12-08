@@ -24,7 +24,7 @@ export function authorizeWorkspaceWrite(role: AppRole, previous: unknown, next: 
   if (role === "ADMIN_UTAMA") return;
   if (!previous || typeof previous !== "object") throw new WorkspaceError(403, "admin_initialization_required");
   const allowed = new Set([
-    ...(role === "STAFF_GUDANG" ? INVENTORY : ["weeklyReports", "reportProfiles"]),
+    ...(role === "STAFF_GUDANG" ? INVENTORY : ["weeklyReports", "reportProfiles", "eventReports"]),
     "auditLog", "readNotifications",
   ]);
   const before = previous as WorkspaceData;

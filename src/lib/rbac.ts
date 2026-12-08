@@ -56,7 +56,7 @@ export function can(role: AppRole, perm: Permission, overrides: Permission[] = [
 const ROLE_ROUTES: Record<AppRole, string[]> = {
   ADMIN_UTAMA: ["/"],
   STAFF_GUDANG: ["/gudang", "/inventory", "/categories", "/suppliers", "/warehouses", "/racks", "/purchase", "/receiving", "/transactions", "/distribution", "/requests", "/stock-opname"],
-  STAFF_REPORTING: ["/reporting", "/weekly-report", "/reports", "/analytics"],
+  STAFF_REPORTING: ["/reporting", "/weekly-report", "/event-reports", "/reports", "/analytics"],
 };
 
 // Rute yang boleh diakses semua user login (mis. notifikasi ringan). Sengaja
