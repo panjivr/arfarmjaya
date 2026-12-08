@@ -68,38 +68,33 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
   return (
     <article className={`report-doc event-doc event-doc--${t.layout}`} style={vars}>
       <header className={`event-doc-cover${coverImage ? " event-doc-cover--artwork" : ""}`}>
-        <svg aria-hidden="true" className="event-cover-motif" viewBox="0 0 360 690" preserveAspectRatio="xMaxYMid slice">
-          <g fill="none" stroke="currentColor" strokeWidth="1.4">
-            <path d="M395 40C147 47 178 247 352 300S502 533 301 609 87 803 352 806" />
-            <path d="M387 55C161 63 189 242 358 292S512 518 309 595 111 774 358 778" />
-            <path d="M380 70C174 79 202 236 363 283S519 504 319 582 134 744 363 748" />
-            <path d="M372 85C189 94 215 230 370 274S525 489 328 570 157 714 370 720" />
-            <path d="M365 100C201 112 228 224 375 266S533 473 337 555 179 684 375 690" />
-            <path d="M358 115C214 126 240 218 381 257S542 459 344 542 203 656 381 662" />
-            <path d="M350 131C229 143 252 212 387 249S549 444 353 529 226 625 387 633" />
-            <path d="M344 146C243 159 266 205 393 239S554 430 362 515 250 596 393 605" />
-          </g>
-          <path d="M395 198C277 175 275 322 409 330M394 527C267 555 266 624 395 630" fill="none" stroke="currentColor" strokeWidth="23" opacity=".13" />
-        </svg>
         <div className="event-cover-content">
           <div className="event-cover-top">
             <div className="event-cover-brand">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               {eventLogo && <img src={eventLogo} alt="Logo acara" />}
-              <p><b aria-hidden="true" /> Laporan pasca-acara</p>
+              <p>Dokumen pasca-acara</p>
             </div>
             <span>{event.startDate.slice(0, 4)}</span>
           </div>
           <div className="event-cover-title">
             <p className="event-doc-kicker">{documentLabel}</p>
-            <h1>{event.name}</h1>
-            <p className="event-cover-period">{period}<br />{event.location}</p>
+            <h1 className={event.name.length > 138 ? "event-cover-title--compact" : event.name.length > 84 ? "event-cover-title--long" : undefined}>{event.name}</h1>
+            <p className="event-cover-period"><span>{period}</span><span>{event.location}</span></p>
           </div>
-          {coverImage && (
+          {coverImage ? (
             <div className={`event-cover-artwork event-cover-artwork--${t.coverFit ?? "cover"}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={coverImage} alt="Key visual atau dokumentasi acara" />
             </div>
+          ) : (
+            <svg aria-hidden="true" className="event-cover-signature" viewBox="0 0 700 260" preserveAspectRatio="xMidYMid slice">
+              <rect width="700" height="260" rx="5" fill="var(--event-primary)" />
+              <g fill="none" stroke="var(--event-accent)" strokeWidth="1.6">
+                {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => <circle key={i} cx="482" cy="250" r={56 + i * 22} />)}
+              </g>
+              <path fill="var(--event-accent)" d="M39 41h34v5H39zm0 15h17v5H39z" />
+            </svg>
           )}
           <div className="event-cover-bottom">
             <div className="event-doc-recipient">
@@ -114,7 +109,8 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
       </header>
 
       <div className="event-doc-body">
-      <div className="event-doc-masthead"><strong>{event.name}</strong><span>Laporan sponsor / {sponsor.name}</span></div>
+      <div className="event-doc-masthead"><strong>{event.name}</strong><span>{sponsor.name}</span></div>
+      <div className="event-doc-intro"><p>Ikhtisar acara</p><strong>Hasil yang tercatat</strong></div>
       <Section title="Ringkasan Eksekutif">
         {event.summary && <p className="event-doc-lead">{event.summary}</p>}
         <div className="event-doc-metrics">
@@ -175,6 +171,7 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
         </Section>
       )}
 
+      <div className="event-doc-divider"><span>Bagian kemitraan</span><strong>Hasil untuk {sponsor.name}</strong></div>
       <Section title="Realisasi Komitmen Sponsor">
         {sum.total ? <>
           <div className="event-doc-progress">
