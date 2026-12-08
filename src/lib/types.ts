@@ -608,6 +608,40 @@ export type EventTestimonial = {
   quote: string;
 };
 
+export type EventMetric = {
+  id: string;
+  label: string;
+  unit?: string;
+  target?: number;
+  actual?: number;
+  source?: string;
+};
+
+export type EventDaySummary = {
+  id: string;
+  date: string;
+  visitors?: number;
+  programs?: string;
+  highlight?: string;
+};
+
+export type EventReportDetails = {
+  objective?: string;
+  outcome?: string;
+  methodology?: string;
+  metrics: EventMetric[];
+  days: EventDaySummary[];
+};
+
+export type EventSponsorFollowUp = {
+  id: string;
+  action: string;
+  owner?: string;
+  dueDate?: string;
+  status: "Direncanakan" | "Berjalan" | "Selesai";
+  note?: string;
+};
+
 /** Satu sponsor pada satu event, lengkap dengan janji & buktinya. */
 export type EventSponsor = {
   id: string;
@@ -618,6 +652,7 @@ export type EventSponsor = {
   exposurePoints: EventExposurePoint[];
   activities: EventSponsorActivity[];
   testimonials: EventTestimonial[];
+  followUps?: EventSponsorFollowUp[];
 };
 
 /** Satu liputan media atas event (berita online, radio, dsb.). */
@@ -651,6 +686,7 @@ export type SponsorEvent = {
   closingNote?: string; // penutup: kekurangan & ganti, terima kasih, ajakan berikutnya
   sponsors: EventSponsor[];
   reportTheme?: EventReportTheme;
+  reportDetails?: EventReportDetails;
   actor: string;
   createdAt: string;
   updatedAt: string;
@@ -687,4 +723,5 @@ export type SponsorEventInput = {
   closingNote?: string;
   sponsors: EventSponsor[];
   reportTheme?: EventReportTheme;
+  reportDetails?: EventReportDetails;
 };

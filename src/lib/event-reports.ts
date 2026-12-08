@@ -104,6 +104,50 @@ const testimonialSchema = z.object({
   quote: text(1000).min(1),
 }).strict();
 
+export const EVENT_ACTION_STATUSES = ["Direncanakan", "Berjalan", "Selesai"] as const;
+
+/** A target of zero or a missing value has no meaningful attainment ratio. */
+export function attainment(target?: number, actual?: number): number | undefined {
+  if (target === undefined || target <= 0 || actual === undefined) return undefined;
+  const ratio = (actual / target) * 100;
+  return Number.isFinite(ratio) ? ratio : undefined;
+}
+
+const sponsorFollowUpSchema = z.object({
+  id: text(100).min(1),
+  action: text(220).min(1, "Isi kegiatan tindak lanjut."),
+  owner: optionalText(140),
+  dueDate: dateText.optional(),
+  status: z.enum(EVENT_ACTION_STATUSES),
+  note: optionalText(450),
+}).strict();
+
+const optionalMetric = z.number().nonnegative().max(1_000_000_000_000).finite().optional();
+const eventMetricSchema = z.object({
+  id: text(100).min(1),
+  label: text(150).min(1, "Isi nama indikator."),
+  unit: optionalText(35),
+  target: optionalMetric,
+  actual: optionalMetric,
+  source: optionalText(300),
+}).strict();
+
+const eventDaySchema = z.object({
+  id: text(100).min(1),
+  date: dateText,
+  visitors: optionalCount,
+  programs: optionalText(550),
+  highlight: optionalText(650),
+}).strict();
+
+const eventDetailsSchema = z.object({
+  objective: optionalText(1600),
+  outcome: optionalText(2000),
+  methodology: optionalText(1400),
+  metrics: z.array(eventMetricSchema).max(50),
+  days: z.array(eventDaySchema).max(60),
+}).strict();
+
 const sponsorSchema = z.object({
   id: text(100).min(1),
   name: text(200).min(1),
@@ -113,6 +157,7 @@ const sponsorSchema = z.object({
   exposurePoints: z.array(exposurePointSchema).max(100),
   activities: z.array(sponsorActivitySchema).max(100),
   testimonials: z.array(testimonialSchema).max(100),
+  followUps: z.array(sponsorFollowUpSchema).max(50).optional(),
 }).strict();
 
 const mediaCoverageSchema = z.object({
@@ -140,6 +185,7 @@ export const sponsorEventInputSchema = z.object({
   closingNote: optionalText(3000),
   sponsors: z.array(sponsorSchema).max(100),
   reportTheme: themeSchema.optional(),
+  reportDetails: eventDetailsSchema.optional(),
 }).strict();
 
 /**
@@ -160,9 +206,15 @@ export function buildEventRecord(
         exposurePoints: (sponsor.exposurePoints ?? []).filter((p) => p.point?.trim() || p.note?.trim() || p.photoUrl?.trim()),
         activities: (sponsor.activities ?? []).filter((a) => a.activity?.trim() || a.detail?.trim()),
         testimonials: (sponsor.testimonials ?? []).filter((t) => t.name?.trim() || t.quote?.trim()),
+        followUps: sponsor.followUps?.filter((f) => f.action?.trim() || f.owner?.trim() || f.dueDate || f.note?.trim() || f.status !== "Direncanakan"),
       }))
-      .filter((sponsor) => sponsor.name?.trim() || sponsor.contact?.trim() || sponsor.level?.trim() || sponsor.deliverables.length || sponsor.exposurePoints.length || sponsor.activities.length || sponsor.testimonials.length),
+      .filter((sponsor) => sponsor.name?.trim() || sponsor.contact?.trim() || sponsor.level?.trim() || sponsor.deliverables.length || sponsor.exposurePoints.length || sponsor.activities.length || sponsor.testimonials.length || sponsor.followUps?.length),
     mediaCoverage: (data.mediaCoverage ?? []).filter((m) => m.media?.trim() || m.title?.trim() || m.url?.trim()),
+    reportDetails: data.reportDetails && {
+      ...data.reportDetails,
+      metrics: data.reportDetails.metrics.filter((m) => m.label?.trim() || m.unit?.trim() || m.target !== undefined || m.actual !== undefined || m.source?.trim()),
+      days: data.reportDetails.days.filter((d) => d.date || d.visitors !== undefined || d.programs?.trim() || d.highlight?.trim()),
+    },
   };
   const parsed = sponsorEventInputSchema.safeParse(cleaned);
   if (!parsed.success) {
@@ -171,6 +223,13 @@ export function buildEventRecord(
   }
   if (parsed.data.endDate < parsed.data.startDate) {
     return { ok: false, message: "Tanggal selesai tidak boleh sebelum tanggal mulai." };
+  }
+  const days = parsed.data.reportDetails?.days ?? [];
+  if (days.some((day) => day.date < parsed.data.startDate || day.date > parsed.data.endDate)) {
+    return { ok: false, message: "Tanggal rekap harian harus berada dalam periode event." };
+  }
+  if (new Set(days.map((day) => day.date)).size !== days.length) {
+    return { ok: false, message: "Masukkan satu baris rekap untuk setiap tanggal." };
   }
   return { ok: true, value: parsed.data as SponsorEventInput };
 }
