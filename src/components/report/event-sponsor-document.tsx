@@ -50,7 +50,7 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
   const growth = event.followersBefore !== undefined && event.followersAfter !== undefined ? event.followersAfter - event.followersBefore : undefined;
   const period = event.startDate === event.endDate ? formatLongDate(event.startDate) : `${formatLongDate(event.startDate)} – ${formatLongDate(event.endDate)}`;
   const social = [event.followersBefore, event.followersAfter, event.reach, event.engagement].some((n) => n !== undefined) || Boolean(event.socialNote?.trim());
-  const deliverableProof = sponsor.deliverables.flatMap((d, i) => reportLink(d.photoUrl) ? [{ key: `d-${d.id}`, url: d.photoUrl!, caption: `Bukti ${i + 1} · ${d.promise}` }] : []);
+  const deliverableProof = sponsor.deliverables.flatMap((d, i) => reportLink(d.photoUrl) ? [{ key: `d-${d.id}`, url: d.photoUrl!, caption: `Komitmen ${String(i + 1).padStart(2, "0")} · ${d.promise}` }] : []);
   const exposureProof = sponsor.exposurePoints.flatMap((p) => reportLink(p.photoUrl) ? [{ key: `p-${p.id}`, url: p.photoUrl!, caption: p.point }] : []);
   const photos = [...deliverableProof, ...exposureProof];
   const coverImage = isReportImage(t.coverImage, "coverImage") ? t.coverImage : undefined;
