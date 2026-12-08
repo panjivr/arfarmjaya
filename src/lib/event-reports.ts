@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { DeliverableStatus, SponsorEvent, SponsorEventInput } from "@/lib/types";
+import type { DeliverableStatus, EventReportTheme, SponsorEvent, SponsorEventInput } from "@/lib/types";
 
 /** Lima status realisasi janji sponsor — tetap, dari audit laporan sponsor. */
 export const DELIVERABLE_STATUSES: DeliverableStatus[] = [
@@ -10,19 +10,58 @@ export const DELIVERABLE_STATUSES: DeliverableStatus[] = [
   "Tidak terpenuhi",
 ];
 
-/** Simbol status untuk dokumen cetak (samakan dengan audit: ✔ / ★ / ◐ / ✘). */
-export const DELIVERABLE_STATUS_SYMBOL: Record<DeliverableStatus, string> = {
-  "Terpenuhi": "✔",
-  "Terpenuhi lebih": "★",
-  "Sebagian": "◐",
-  "Tersedia-tidak dipakai": "◐",
-  "Tidak terpenuhi": "✘",
+export const REPORT_PRESETS = [
+  { name: "Zamrud", primary: "#164E3C", accent: "#18A572" },
+  { name: "Midnight", primary: "#182B50", accent: "#326EE8" },
+  { name: "Terakota", primary: "#662B1E", accent: "#F17542" },
+  { name: "Monokrom", primary: "#20242C", accent: "#89919E" },
+] as const;
+
+export const HEX_COLOR = /^#[\da-f]{6}$/i;
+const themeSchema = z.object({
+  primary: z.string().regex(HEX_COLOR),
+  accent: z.string().regex(HEX_COLOR),
+  layout: z.enum(["editorial", "minimal"]),
+  hideEmpty: z.boolean(),
+  showContact: z.boolean(),
+}).strict();
+
+export const DEFAULT_REPORT_THEME: EventReportTheme = {
+  primary: REPORT_PRESETS[0].primary, accent: REPORT_PRESETS[0].accent,
+  layout: "editorial", hideEmpty: true, showContact: false,
 };
+
+export function resolveReportTheme(theme: unknown): EventReportTheme {
+  const parsed = themeSchema.safeParse(theme);
+  return parsed.success ? parsed.data : DEFAULT_REPORT_THEME;
+}
+
+/** Choose high-contrast dark or white text for an arbitrary solid brand color. */
+export function reportInk(hex: string): string {
+  const safe = HEX_COLOR.test(hex) ? hex : DEFAULT_REPORT_THEME.primary;
+  const rgb = safe.slice(1).match(/../g)!.map((v) => {
+    const channel = parseInt(v, 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179 ? "#000000" : "#FFFFFF";
+}
+
+export function reportLink(value?: string) {
+  try {
+    const url = new URL(value?.trim() ?? "");
+    return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 const text = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => text(max).optional();
 const optionalCount = z.number().int().nonnegative().finite().optional();
-const dateText = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus berformat yyyy-mm-dd.");
+const dateText = z.string().trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Tanggal harus berformat yyyy-mm-dd.").refine((value) => {
+  const date = new Date(value + "T00:00:00Z");
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, "Tanggal tidak valid.");
 
 const deliverableSchema = z.object({
   id: text(100).min(1),
@@ -89,6 +128,7 @@ export const sponsorEventInputSchema = z.object({
   mediaCoverage: z.array(mediaCoverageSchema).max(100),
   closingNote: optionalText(3000),
   sponsors: z.array(sponsorSchema).max(100),
+  reportTheme: themeSchema.optional(),
 }).strict();
 
 /**
@@ -105,13 +145,13 @@ export function buildEventRecord(
     sponsors: (data.sponsors ?? [])
       .map((sponsor) => ({
         ...sponsor,
-        deliverables: (sponsor.deliverables ?? []).filter((d) => d.promise?.trim()),
-        exposurePoints: (sponsor.exposurePoints ?? []).filter((p) => p.point?.trim()),
-        activities: (sponsor.activities ?? []).filter((a) => a.activity?.trim()),
+        deliverables: (sponsor.deliverables ?? []).filter((d) => d.promise?.trim() || d.realization?.trim() || d.reason?.trim() || d.photoUrl?.trim() || d.placement?.trim()),
+        exposurePoints: (sponsor.exposurePoints ?? []).filter((p) => p.point?.trim() || p.note?.trim() || p.photoUrl?.trim()),
+        activities: (sponsor.activities ?? []).filter((a) => a.activity?.trim() || a.detail?.trim()),
         testimonials: (sponsor.testimonials ?? []).filter((t) => t.name?.trim() || t.quote?.trim()),
       }))
-      .filter((sponsor) => sponsor.name?.trim()),
-    mediaCoverage: (data.mediaCoverage ?? []).filter((m) => m.media?.trim()),
+      .filter((sponsor) => sponsor.name?.trim() || sponsor.contact?.trim() || sponsor.level?.trim() || sponsor.deliverables.length || sponsor.exposurePoints.length || sponsor.activities.length || sponsor.testimonials.length),
+    mediaCoverage: (data.mediaCoverage ?? []).filter((m) => m.media?.trim() || m.title?.trim() || m.url?.trim()),
   };
   const parsed = sponsorEventInputSchema.safeParse(cleaned);
   if (!parsed.success) {

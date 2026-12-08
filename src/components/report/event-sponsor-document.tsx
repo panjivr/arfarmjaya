@@ -1,273 +1,148 @@
 "use client";
 
-import type { EventSponsor, SponsorEvent } from "@/lib/types";
-import { DELIVERABLE_STATUS_SYMBOL, deliverableSummary } from "@/lib/event-reports";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import type { EventReportTheme, EventSponsor, SponsorEvent } from "@/lib/types";
+import { DELIVERABLE_STATUSES, deliverableSummary, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
 import { formatLongDate } from "@/lib/letters";
 import { numberFmt } from "@/lib/utils";
 
-const ink = "#1f2937";
-const inkMuted = "#5b6472";
-const line = "#cbd0d8";
-const accent = "#007a4b";
-const softBg = "#f3f7f4";
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2
-      className="mb-2 mt-6 text-[13px] font-bold uppercase tracking-wide"
-      style={{ color: accent, borderBottom: `2px solid ${accent}`, paddingBottom: 4 }}
-    >
-      {children}
-    </h2>
-  );
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return <section className="event-doc-section"><h2>{title}</h2>{children}</section>;
 }
 
-function FactRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex gap-2 py-[3px] text-[11.5px]">
-      <span className="w-[150px] shrink-0" style={{ color: inkMuted }}>{label}</span>
-      <span className="shrink-0" style={{ color: inkMuted }}>:</span>
-      <span className="min-w-0 flex-1 font-semibold" style={{ color: ink }}>{value}</span>
-    </div>
-  );
+function Metric({ label, value }: { label: string; value: string }) {
+  return <div className="event-doc-metric"><strong>{value}</strong><span>{label}</span></div>;
 }
 
-/** Foto bukti dari URL: tampilkan gambarnya, dan selalu sertakan alamatnya
- *  sebagai teks agar tetap bisa ditelusuri dari salinan kertas. */
-function PhotoProof({ url, caption }: { url: string; caption: string }) {
+function Fact({ label, value }: { label: string; value: string }) {
+  return <div className="event-doc-fact"><dt>{label}</dt><dd>{value}</dd></div>;
+}
+
+function EvidenceLink({ url, children }: { url?: string; children: ReactNode }) {
+  const href = reportLink(url);
+  return href ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a> : null;
+}
+
+function Proof({ url, caption }: { url: string; caption: string }) {
+  const href = reportLink(url);
+  const [failed, setFailed] = useState<string>();
+  if (!href) return null;
   return (
-    <figure className="w-[220px]" style={{ breakInside: "avoid" }}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={caption} className="max-h-[160px] w-full rounded border object-cover" style={{ borderColor: line }} />
-      <figcaption className="mt-1 text-[9px] leading-snug" style={{ color: inkMuted }}>
-        {caption}
-        <br />
-        <span className="break-all">{url}</span>
-      </figcaption>
+    <figure className="event-doc-proof">
+      {failed !== href && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={href} alt={caption} referrerPolicy="no-referrer" onError={() => setFailed(href)} />
+      )}
+      <figcaption><strong>{caption}</strong><br /><EvidenceLink url={href}>{failed === href ? "Foto tidak tampil · buka tautan sumber" : "Buka tautan sumber"}</EvidenceLink></figcaption>
     </figure>
   );
 }
 
-/**
- * Laporan pasca-acara untuk SATU sponsor, mengikuti urutan audit laporan
- * sponsor: sampul → ringkasan → acara sekilas → pengunjung & audiens →
- * tabel janji vs realisasi → bukti eksposur → media & media sosial →
- * aktivitas sponsor → testimoni → penutup. Tanpa nominal uang sponsor.
- */
-export function EventSponsorDocument({ event, sponsor }: { event: SponsorEvent; sponsor: EventSponsor }) {
-  const summary = deliverableSummary(event, sponsor.id);
-  const followerGrowth =
-    event.followersBefore !== undefined && event.followersAfter !== undefined
-      ? event.followersAfter - event.followersBefore
-      : undefined;
-  const hasSocial =
-    event.followersBefore !== undefined || event.followersAfter !== undefined ||
-    event.reach !== undefined || event.engagement !== undefined || Boolean(event.socialNote?.trim());
-  const period =
-    event.startDate === event.endDate
-      ? formatLongDate(event.startDate)
-      : `${formatLongDate(event.startDate)} – ${formatLongDate(event.endDate)}`;
+const fmt = (value?: number) => value === undefined ? "—" : numberFmt.format(value);
+const empty = (label: string) => <p className="event-doc-muted">{label}</p>;
 
+/** Shared by the on-screen preview and the A4 print portal. Only the selected sponsor is rendered. */
+export function EventSponsorDocument({ event, sponsor, theme }: { event: SponsorEvent; sponsor: EventSponsor; theme?: EventReportTheme }) {
+  const t = resolveReportTheme(theme ?? event.reportTheme);
+  const sum = deliverableSummary(event, sponsor.id);
+  const growth = event.followersBefore !== undefined && event.followersAfter !== undefined ? event.followersAfter - event.followersBefore : undefined;
+  const period = event.startDate === event.endDate ? formatLongDate(event.startDate) : `${formatLongDate(event.startDate)} – ${formatLongDate(event.endDate)}`;
+  const social = [event.followersBefore, event.followersAfter, event.reach, event.engagement].some((n) => n !== undefined) || Boolean(event.socialNote?.trim());
+  const deliverableProof = sponsor.deliverables.flatMap((d, i) => reportLink(d.photoUrl) ? [{ key: `d-${d.id}`, url: d.photoUrl!, caption: `Bukti ${i + 1} · ${d.promise}` }] : []);
+  const exposureProof = sponsor.exposurePoints.flatMap((p) => reportLink(p.photoUrl) ? [{ key: `p-${p.id}`, url: p.photoUrl!, caption: p.point }] : []);
+  const photos = [...deliverableProof, ...exposureProof];
+  const vars = { "--event-primary": t.primary, "--event-accent": t.accent, "--event-cover-ink": reportInk(t.primary), "--event-accent-ink": reportInk(t.accent) } as CSSProperties;
   return (
-    <div className="report-doc mx-auto max-w-[820px] bg-white p-8 text-[12px] leading-relaxed" style={{ color: ink }}>
-      {/* ── 1. Sampul ─────────────────────────────────────────────────── */}
-      <header className="pb-5 text-center" style={{ borderBottom: `3px solid ${accent}` }}>
-        <p className="text-[11px] font-bold uppercase tracking-[0.2em]" style={{ color: accent }}>
-          Laporan Event untuk Sponsor
-        </p>
-        <h1 className="mt-2 text-[24px] font-extrabold leading-tight">{event.name}</h1>
-        <p className="mt-1 text-[13px]" style={{ color: inkMuted }}>
-          {period} · {event.location}
-        </p>
-        <div className="mx-auto mt-4 max-w-[520px] rounded-lg px-4 py-3" style={{ background: softBg }}>
-          <p className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: inkMuted }}>
-            Laporan ini disiapkan khusus untuk
-          </p>
-          <p className="text-[18px] font-bold leading-snug">{sponsor.name}</p>
-          {sponsor.level && <p className="text-[11.5px]" style={{ color: inkMuted }}>{sponsor.level}</p>}
-          {sponsor.contact && <p className="text-[11px]" style={{ color: inkMuted }}>Kontak: {sponsor.contact}</p>}
+    <article className={`report-doc event-doc event-doc--${t.layout}`} style={vars}>
+      <header className="event-doc-cover">
+        <p className="event-doc-kicker">Laporan pasca-acara · Sponsor</p>
+        <h1>{event.name}</h1>
+        <p>{period} · {event.location}</p>
+        <div className="event-doc-recipient">
+          <span>Disiapkan untuk</span><strong>{sponsor.name}</strong>
+          {sponsor.level && <span>{sponsor.level}</span>}
+          {t.showContact && sponsor.contact && <span>PIC: {sponsor.contact}</span>}
         </div>
-        <p className="mt-3 text-[10.5px]" style={{ color: inkMuted }}>
-          Penyelenggara: {event.organizer} · Tanggal laporan: {formatLongDate(new Date().toISOString().slice(0, 10))}
-        </p>
+        <p className="event-doc-byline">Disusun oleh {event.organizer}</p>
       </header>
 
-      {/* ── 2. Ringkasan ──────────────────────────────────────────────── */}
-      <SectionTitle>Ringkasan</SectionTitle>
-      <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-lg border p-3 text-center" style={{ borderColor: line }}>
-          <p className="text-[20px] font-extrabold" style={{ color: accent }}>
-            {summary.total > 0 ? `${summary.done}/${summary.total}` : "-"}
-          </p>
-          <p className="text-[10px] leading-snug" style={{ color: inkMuted }}>janji terpenuhi / terpenuhi lebih dari total janji</p>
+      <Section title="Ringkasan Eksekutif">
+        <div className="event-doc-metrics">
+          <Metric label="Komitmen terpenuhi" value={sum.total ? `${sum.done} / ${sum.total}` : "—"} />
+          <Metric label="Pengunjung tercatat" value={fmt(event.visitorCount)} />
+          <Metric label="Jangkauan tercatat" value={fmt(event.reach)} />
+          <Metric label="Interaksi tercatat" value={fmt(event.engagement)} />
         </div>
-        <div className="rounded-lg border p-3 text-center" style={{ borderColor: line }}>
-          <p className="text-[20px] font-extrabold" style={{ color: accent }}>
-            {event.visitorCount ? numberFmt.format(event.visitorCount) : "-"}
-          </p>
-          <p className="text-[10px] leading-snug" style={{ color: inkMuted }}>pengunjung hadir selama acara</p>
-        </div>
-        <div className="rounded-lg border p-3 text-center" style={{ borderColor: line }}>
-          <p className="text-[20px] font-extrabold" style={{ color: accent }}>
-            {followerGrowth !== undefined ? `${followerGrowth >= 0 ? "+" : ""}${numberFmt.format(followerGrowth)}` : "-"}
-          </p>
-          <p className="text-[10px] leading-snug" style={{ color: inkMuted }}>pertumbuhan pengikut akun acara</p>
-        </div>
-      </div>
-      {event.summary?.trim() && <p className="mt-3 whitespace-pre-line">{event.summary}</p>}
+        {event.summary && <p className="event-doc-copy">{event.summary}</p>}
+        <dl className="event-doc-facts">
+          <Fact label="Periode kegiatan" value={period} />
+          <Fact label="Lokasi" value={event.location} />
+          <Fact label="Penyelenggara" value={event.organizer} />
+          <Fact label="Data diperbarui" value={formatLongDate(event.updatedAt.slice(0, 10))} />
+        </dl>
+      </Section>
 
-      {/* ── 3. Acara sekilas ──────────────────────────────────────────── */}
-      <SectionTitle>Acara Sekilas</SectionTitle>
-      <FactRow label="Nama acara" value={event.name} />
-      <FactRow label="Tanggal" value={period} />
-      <FactRow label="Lokasi" value={event.location} />
-      <FactRow label="Penyelenggara" value={event.organizer} />
-
-      {/* ── 4. Pengunjung & audiens ───────────────────────────────────── */}
-      <SectionTitle>Pengunjung &amp; Audiens</SectionTitle>
-      <FactRow label="Jumlah pengunjung" value={event.visitorCount ? `${numberFmt.format(event.visitorCount)} orang` : "Belum dicatat"} />
-      {event.audienceNote?.trim()
-        ? <p className="whitespace-pre-line">{event.audienceNote}</p>
-        : <p style={{ color: inkMuted }}>Profil audiens belum dicatat.</p>}
-
-      {/* ── 5. Tabel janji vs realisasi ───────────────────────────────── */}
-      <SectionTitle>Janji vs Realisasi</SectionTitle>
-      {sponsor.deliverables.length === 0 ? (
-        <p style={{ color: inkMuted }}>Belum ada janji yang dicatat untuk sponsor ini.</p>
-      ) : (
-        <table className="w-full border-collapse text-[11px]">
-          <thead>
-            <tr style={{ background: softBg }}>
-              <th className="border px-2 py-1.5 text-left" style={{ borderColor: line }}>No</th>
-              <th className="border px-2 py-1.5 text-left" style={{ borderColor: line }}>Janji di Kesepakatan</th>
-              <th className="border px-2 py-1.5 text-left" style={{ borderColor: line }}>Realisasi</th>
-              <th className="border px-2 py-1.5 text-left" style={{ borderColor: line }}>Status</th>
-              <th className="border px-2 py-1.5 text-left" style={{ borderColor: line }}>Bukti / Titik</th>
-            </tr>
-          </thead>
-          <tbody>
-            {sponsor.deliverables.map((d, i) => (
-              <tr key={d.id}>
-                <td className="border px-2 py-1.5 align-top" style={{ borderColor: line }}>{i + 1}</td>
-                <td className="border px-2 py-1.5 align-top font-semibold" style={{ borderColor: line }}>{d.promise}</td>
-                <td className="border px-2 py-1.5 align-top" style={{ borderColor: line }}>
-                  {d.realization?.trim() || "-"}
-                  {d.reason?.trim() && (
-                    <span className="mt-1 block" style={{ color: inkMuted }}>
-                      Catatan: {d.reason}
-                    </span>
-                  )}
-                </td>
-                <td className="border px-2 py-1.5 align-top" style={{ borderColor: line }}>
-                  <span className="font-bold">{DELIVERABLE_STATUS_SYMBOL[d.status]} {d.status}</span>
-                </td>
-                <td className="border px-2 py-1.5 align-top" style={{ borderColor: line }}>
-                  {d.placement?.trim() || "-"}
-                  {d.photoUrl?.trim() && <span className="mt-1 block break-all text-[9px]" style={{ color: inkMuted }}>{d.photoUrl}</span>}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {(event.visitorCount !== undefined || event.audienceNote || !t.hideEmpty) && (
+        <Section title="Pengunjung & Audiens">
+          <dl className="event-doc-facts"><Fact label="Jumlah pengunjung" value={event.visitorCount === undefined ? "Belum dicatat" : `${fmt(event.visitorCount)} orang`} /></dl>
+          {event.audienceNote ? <p className="event-doc-copy">{event.audienceNote}</p> : empty("Profil audiens belum dicatat.")}
+        </Section>
       )}
 
-      {/* ── 6. Bukti eksposur ─────────────────────────────────────────── */}
-      <SectionTitle>Bukti Eksposur Sponsor</SectionTitle>
-      {sponsor.exposurePoints.length === 0 ? (
-        <p style={{ color: inkMuted }}>Belum ada titik eksposur yang dicatat.</p>
-      ) : (
-        <>
-          <ul className="list-disc pl-5">
-            {sponsor.exposurePoints.map((p) => (
-              <li key={p.id} className="py-[2px]">
-                <span className="font-semibold">{p.point}</span>
-                {p.note?.trim() && <span style={{ color: inkMuted }}> — {p.note}</span>}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-3">
-            {sponsor.exposurePoints.filter((p) => p.photoUrl?.trim()).map((p) => (
-              <PhotoProof key={p.id} url={p.photoUrl!} caption={`Logo di ${p.point}`} />
-            ))}
+      <Section title="Komitmen vs Realisasi">
+        {sum.total ? <>
+          <div className="event-doc-statuses">
+            {DELIVERABLE_STATUSES.map((s) => <span key={s}><b>{sum.counts[s]}</b> {s}</span>)}
           </div>
-        </>
+          <table className="event-doc-table">
+            <thead><tr><th scope="col">No.</th><th scope="col">Komitmen & status</th><th scope="col">Realisasi & bukti</th></tr></thead>
+            <tbody>{sponsor.deliverables.map((d, i) => (
+              <tr key={d.id}><td>{i + 1}</td><td><strong>{d.promise}</strong><span className="event-doc-status">{d.status}</span></td>
+                <td>{d.realization || "Belum dicatat"}
+                  {d.placement && <span className="event-doc-detail">Titik: {d.placement}</span>}
+                  {d.reason && <span className="event-doc-detail">Catatan: {d.reason}</span>}
+                  <EvidenceLink url={d.photoUrl}>Buka bukti {i + 1}</EvidenceLink>
+                </td></tr>
+            ))}</tbody>
+          </table>
+        </> : empty("Belum ada komitmen yang dicatat untuk sponsor ini.")}
+      </Section>
+
+      {(sponsor.exposurePoints.length > 0 || photos.length > 0 || !t.hideEmpty) && (
+        <Section title="Eksposur & Dokumentasi">
+          {sponsor.exposurePoints.length > 0 && <ul className="event-doc-list">{sponsor.exposurePoints.map((p) =>
+            <li key={p.id}><strong>{p.point}</strong>{p.note && <span className="event-doc-detail">{p.note}</span>}</li>
+          )}</ul>}
+          {photos.length > 0 ? <div className="event-doc-gallery">{photos.map((p) => <Proof key={p.key} url={p.url} caption={p.caption} />)}</div> : empty("Belum ada foto bukti yang bisa ditampilkan.")}
+        </Section>
       )}
 
-      {/* ── 7. Media & media sosial ───────────────────────────────────── */}
-      <SectionTitle>Media &amp; Media Sosial</SectionTitle>
-      {hasSocial ? (
-        <div>
-          <FactRow label="Pengikut sebelum acara" value={event.followersBefore !== undefined ? numberFmt.format(event.followersBefore) : "-"} />
-          <FactRow label="Pengikut sesudah acara" value={event.followersAfter !== undefined ? numberFmt.format(event.followersAfter) : "-"} />
-          <FactRow label="Jangkauan (reach)" value={event.reach !== undefined ? numberFmt.format(event.reach) : "-"} />
-          <FactRow label="Interaksi (engagement)" value={event.engagement !== undefined ? numberFmt.format(event.engagement) : "-"} />
-          {event.socialNote?.trim() && <p className="mt-1" style={{ color: inkMuted }}>{event.socialNote}</p>}
-        </div>
-      ) : (
-        <p style={{ color: inkMuted }}>Angka media sosial belum dicatat.</p>
-      )}
-      {event.mediaCoverage.length > 0 && (
-        <div className="mt-3">
-          <p className="mb-1 font-semibold">Liputan media:</p>
-          <ul className="list-disc pl-5">
-            {event.mediaCoverage.map((m) => (
-              <li key={m.id} className="py-[2px]">
-                <span className="font-semibold">{m.media}</span>
-                {m.title?.trim() && <> — {m.title}</>}
-                {m.url?.trim() && <span className="block break-all text-[10px]" style={{ color: inkMuted }}>{m.url}</span>}
-              </li>
-            ))}
-          </ul>
-        </div>
+      {(social || event.mediaCoverage.length > 0 || !t.hideEmpty) && (
+        <Section title="Media & Performa Digital">
+          {social ? <>
+            <dl className="event-doc-facts">
+              <Fact label="Pengikut sebelum" value={fmt(event.followersBefore)} /><Fact label="Pengikut sesudah" value={fmt(event.followersAfter)} />
+              <Fact label="Perubahan pengikut" value={growth === undefined ? "—" : `${growth > 0 ? "+" : ""}${fmt(growth)}`} />
+              <Fact label="Jangkauan / interaksi" value={`${fmt(event.reach)} / ${fmt(event.engagement)}`} />
+            </dl>
+            {event.socialNote && <p className="event-doc-copy">Sumber / konteks: {event.socialNote}</p>}
+          </> : empty("Angka media sosial belum dicatat.")}
+          {event.mediaCoverage.length > 0 && <ul className="event-doc-list">{event.mediaCoverage.map((m) =>
+            <li key={m.id}><strong>{m.media}</strong>{m.title && <span className="event-doc-detail">{m.title}</span>}<EvidenceLink url={m.url}>Buka liputan</EvidenceLink></li>
+          )}</ul>}
+        </Section>
       )}
 
-      {/* ── 8. Aktivitas sponsor di lokasi ────────────────────────────── */}
-      <SectionTitle>Aktivitas Sponsor di Lokasi</SectionTitle>
-      {sponsor.activities.length === 0 ? (
-        <p style={{ color: inkMuted }}>Tidak ada aktivitas/aktivasi sponsor yang dicatat.</p>
-      ) : (
-        <ul className="list-disc pl-5">
-          {sponsor.activities.map((a) => (
-            <li key={a.id} className="py-[2px]">
-              <span className="font-semibold">{a.activity}</span>
-              {a.detail?.trim() && <span className="block whitespace-pre-line" style={{ color: inkMuted }}>{a.detail}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* ── 9. Testimoni ──────────────────────────────────────────────── */}
-      <SectionTitle>Testimoni &amp; Kesan</SectionTitle>
-      {sponsor.testimonials.length === 0 ? (
-        <p style={{ color: inkMuted }}>Belum ada testimoni yang dicatat.</p>
-      ) : (
-        <div className="space-y-3">
-          {sponsor.testimonials.map((t) => (
-            <blockquote key={t.id} className="border-l-4 pl-3" style={{ borderColor: accent, breakInside: "avoid" }}>
-              <p className="italic">&ldquo;{t.quote}&rdquo;</p>
-              <cite className="text-[11px] not-italic" style={{ color: inkMuted }}>
-                — {t.name}{t.role?.trim() ? `, ${t.role}` : ""}
-              </cite>
-            </blockquote>
-          ))}
-        </div>
-      )}
-
-      {/* ── 10. Penutup ───────────────────────────────────────────────── */}
-      <SectionTitle>Penutup</SectionTitle>
-      {event.closingNote?.trim()
-        ? <p className="whitespace-pre-line">{event.closingNote}</p>
-        : (
-          <p>
-            Terima kasih kepada {sponsor.name} atas kepercayaan dan dukungannya pada {event.name}.
-            Kami berharap kerja sama ini berlanjut pada edisi berikutnya, dan kami siap berdiskusi
-            untuk evaluasi serta rencana ke depan.
-          </p>
-        )}
-      <p className="mt-6 text-[10px]" style={{ color: inkMuted }}>
-        Laporan ini disusun oleh {event.organizer} berdasarkan catatan dan dokumentasi selama acara berlangsung.
-        Angka media sosial berasal dari tangkapan layar/export resmi platform terkait.
-      </p>
-    </div>
+      {(sponsor.activities.length > 0 || !t.hideEmpty) && <Section title="Aktivasi Sponsor">
+        {sponsor.activities.length ? <ul className="event-doc-list">{sponsor.activities.map((a) => <li key={a.id}><strong>{a.activity}</strong>{a.detail && <span className="event-doc-detail">{a.detail}</span>}</li>)}</ul> : empty("Belum ada aktivasi yang dicatat.")}
+      </Section>}
+      {(sponsor.testimonials.length > 0 || !t.hideEmpty) && <Section title="Testimoni">
+        {sponsor.testimonials.length ? sponsor.testimonials.map((item) => <blockquote key={item.id}><p>“{item.quote}”</p><cite>{item.name}{item.role ? ` · ${item.role}` : ""}</cite></blockquote>) : empty("Belum ada testimoni yang dicatat.")}
+      </Section>}
+      <Section title="Penutup & Tindak Lanjut">
+        <p className="event-doc-copy">{event.closingNote || `Terima kasih kepada ${sponsor.name} atas dukungannya pada ${event.name}. Kami terbuka untuk evaluasi bersama dan pembahasan kolaborasi berikutnya.`}</p>
+      </Section>
+      <footer className="event-doc-footer"><strong>{event.organizer}</strong><span>Laporan sponsor · {sponsor.name}</span></footer>
+    </article>
   );
 }

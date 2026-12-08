@@ -809,11 +809,12 @@ export const useUiStore = create<State & Actions>()(
         get().audit("Hapus", "Laporan Mingguan", report?.number ?? id);
       },
 
-      saveEventReport: (data) => {
+      saveEventReport: ({ id, ...data }) => {
         const built = buildEventRecord(data);
         if (!built.ok || !built.value) return { ok: false, message: built.message ?? "Data event tidak valid." };
         const value = built.value;
-        const existing = data.id ? get().eventReports.find((e) => e.id === data.id) : undefined;
+        const existing = id ? get().eventReports.find((e) => e.id === id) : undefined;
+        if (id && !existing) return { ok: false, message: "Event tidak lagi tersedia." };
         const event: SponsorEvent = {
           ...value,
           id: existing?.id ?? uid(),
