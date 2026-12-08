@@ -220,3 +220,4 @@
   .event-doc-day { grid-template-columns: minmax(0, 1fr); }
   .event-doc-kpi :is(th, td), .event-doc-actions :is(th, td) { padding-inline: 4px; font-size: 10px; }
 }
+.event-doc-kpi td:first-child, .event-doc-actions td:first-child { color: #182236; font-weight: 400; }
