@@ -9,6 +9,9 @@ import {
   Eye,
   Search,
   Handshake,
+  FileText,
+  MapPin,
+  SlidersHorizontal,
   Pencil,
   Plus,
   Printer,
@@ -17,7 +20,7 @@ import {
   Users,
 } from "lucide-react";
 import { AppShell } from "@/components/shell/app-shell";
-import { PageHeader, StatCard, EmptyState } from "@/components/ui/page-header";
+import { PageHeader, EmptyState } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
@@ -216,33 +219,40 @@ export default function EventReportsPage() {
           onSave={handleSave}
         />
       ) : (
-        <>
-          <PageHeader
-            eyebrow="Laporan"
-            title="Laporan Event"
-            description="Kelola hasil acara, buktikan komitmen, dan siapkan PDF khusus untuk setiap sponsor."
-            action={
-              <Button onClick={() => setDraft(blankDraft())}>
-                <Plus className="h-4 w-4" /> Event Baru
-              </Button>
-            }
-          />
+        <div className="event-workspace">
+          <header className="event-workspace-hero">
+            <div>
+              <p className="event-workspace-kicker"><FileText size={15} aria-hidden="true" /> AR Farm Jaya <span /> Laporan</p>
+              <h1>Laporan Event</h1>
+              <p>Kelola hasil acara dan siapkan laporan yang siap dikirim ke tiap sponsor.</p>
+            </div>
+            <Button className="event-hero-action" onClick={() => setDraft(blankDraft())}>
+              <Plus className="h-4 w-4" /> Event Baru
+            </Button>
+          </header>
 
-          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-            <StatCard label="Total Event" value={events.length} icon={CalendarDays} />
-            <StatCard label="Total Sponsor" value={totalSponsors} icon={Handshake} tone="sky" />
-            <StatCard label="Janji Tercatat" value={totalPromises} icon={Users} tone="amber" hint="Di semua event & sponsor" />
-          </div>
+          <dl className="event-workspace-stats">
+            {([
+              { label: "Total event", value: events.length, Icon: CalendarDays },
+              { label: "Total sponsor", value: totalSponsors, Icon: Handshake },
+              { label: "Komitmen tercatat", value: totalPromises, Icon: Users },
+            ]).map(({ label, value, Icon }) => (
+              <div key={label}>
+                <span className="event-workspace-stat-icon" aria-hidden="true"><Icon size={18} /></span>
+                <div><dt>{label}</dt><dd>{value.toLocaleString("id-ID")}</dd></div>
+              </div>
+            ))}
+          </dl>
 
-          {events.length > 0 && (
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 sm:p-4">
-              <label className="flex w-full items-center gap-2 sm:max-w-sm">
+          <div className="event-library-heading">
+            <div><h2>Daftar event</h2><p>{events.length > 0 ? `${visibleEvents.length} dari ${events.length} event` : "Laporan tersimpan akan muncul di sini."}</p></div>
+            {events.length > 0 && (
+              <label className="event-library-search">
                 <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                 <Input type="search" aria-label="Cari event atau sponsor" placeholder="Cari event, sponsor, atau lokasi…" value={query} onChange={(e) => setQuery(e.target.value)} />
               </label>
-              <span className="text-sm text-muted">{visibleEvents.length} dari {events.length} event</span>
-            </div>
-          )}
+            )}
+          </div>
           {events.length === 0 ? (
             <EmptyState
               icon={Handshake}
@@ -260,27 +270,24 @@ export default function EventReportsPage() {
           ) : (
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               {visibleEvents.map((event) => (
-                <Card key={event.id}>
-                  <CardHeader>
+                <Card key={event.id} className="event-library-card">
+                  <CardHeader className="event-library-card-head">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="break-words text-base font-bold">{event.name}</h3>
-                        <p className="mt-0.5 text-xs text-muted">
-                          {formatDate(event.startDate)} – {formatDate(event.endDate)} · {event.location}
+                        <h3 className="event-library-title">{event.name}</h3>
+                        <p className="event-library-meta"><CalendarDays size={14} aria-hidden="true" />
+                          <span>{formatDate(event.startDate)}{event.endDate !== event.startDate && ` – ${formatDate(event.endDate)}`}</span>
                         </p>
-                        <p className="text-xs text-muted">
-                          {event.sponsors.length} sponsor
-                          {event.visitorCount !== undefined ? ` · ${event.visitorCount.toLocaleString("id-ID")} pengunjung` : ""}
-                        </p>
+                        <p className="event-library-meta"><MapPin size={14} aria-hidden="true" /><span>{event.location}</span></p>
                       </div>
                       <div className="flex shrink-0 gap-1.5">
-                        <Button variant="secondary" className="h-9 w-9 px-0" aria-label="Ubah event" onClick={() => setDraft(toDraft(event))}>
+                        <Button variant="secondary" className="h-9 w-9 px-0" aria-label="Ubah event" title="Ubah event" onClick={() => setDraft(toDraft(event))}>
                           <Pencil className="h-4 w-4" />
                         </Button>
                         <Button
                           variant="secondary"
                           className="h-9 w-9 px-0"
-                          aria-label="Duplikat event"
+                          aria-label="Duplikat event" title="Duplikat event"
                           onClick={() => {
                             const r = duplicateEventReport(event.id);
                             if (r.ok) toast.success("Event disalin.");
@@ -289,13 +296,16 @@ export default function EventReportsPage() {
                         >
                           <Copy className="h-4 w-4" />
                         </Button>
-                        <Button variant="secondary" className="h-9 w-9 px-0" aria-label="Hapus event" onClick={() => setDeleteTarget(event)}>
+                        <Button variant="secondary" className="h-9 w-9 px-0" aria-label="Hapus event" title="Hapus event" onClick={() => setDeleteTarget(event)}>
                           <Trash2 className="h-4 w-4" />
                         </Button>
                       </div>
                     </div>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="event-library-card-body">
+                    <div className="event-library-card-label"><span>Sponsor · {event.sponsors.length}</span>
+                      {event.visitorCount !== undefined && <span>{event.visitorCount.toLocaleString("id-ID")} pengunjung</span>}
+                    </div>
                     {event.sponsors.length === 0 ? (
                       <p className="text-sm text-muted">Belum ada sponsor. Buka Ubah untuk menambahkan.</p>
                     ) : (
@@ -303,7 +313,7 @@ export default function EventReportsPage() {
                         {event.sponsors.map((sponsor) => {
                           const sum = deliverableSummary(event, sponsor.id);
                           return (
-                            <li key={sponsor.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                            <li key={sponsor.id} className="event-library-sponsor">
                               <div className="min-w-0">
                                 <p className="break-words text-sm font-semibold">{sponsor.name}</p>
                                 <p className="text-xs text-muted">
@@ -311,7 +321,7 @@ export default function EventReportsPage() {
                                   {sum.total > 0 ? `${sum.done}/${sum.total} janji terpenuhi` : "belum ada janji"}
                                 </p>
                               </div>
-                              <Button variant="secondary" onClick={() => openPreview(event, sponsor)}>
+                              <Button variant="secondary" className="event-library-pdf" onClick={() => openPreview(event, sponsor)}>
                                 <Eye className="h-4 w-4" /> Pratinjau PDF
                               </Button>
                             </li>
@@ -324,7 +334,7 @@ export default function EventReportsPage() {
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
       <Modal
@@ -351,17 +361,22 @@ export default function EventReportsPage() {
       <Modal open={Boolean(printTarget)} onClose={() => { if (!printing && !assetBusy) setPrintTarget(null); }}
         title="Pratinjau Laporan Sponsor" size="xl" description={printTarget ? `${printTarget.event.name} · ${printTarget.sponsor.name}` : undefined}>
         {printTarget && (
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
-            <div className="min-w-0 rounded-xl border border-border bg-card p-4 lg:self-start">
-              <h3 className="font-bold">Desain dokumen</h3>
-              <p className="mb-4 mt-1 text-xs text-muted">Penyesuaian langsung terlihat di pratinjau. Simpan untuk memakai tema ini pada sponsor lain di event yang sama.</p>
-              <ThemeControls theme={theme} onChange={setTheme} disabled={printing || assetBusy} onAssetBusy={setAssetBusy} />
-              <div className="mt-4 grid gap-2">
-                <Button disabled={printing || assetBusy} onClick={printSponsorReport}><Printer className="h-4 w-4" /> {printing ? "Menyiapkan…" : "Cetak / Simpan PDF"}</Button>
-                <Button disabled={printing || assetBusy} variant="secondary" onClick={saveTheme}><Save className="h-4 w-4" /> Simpan tema event</Button>
-              </div>
+          <div className="event-preview">
+            <div className="event-preview-toolbar">
+              <span><FileText size={17} aria-hidden="true" /> Dokumen A4</span>
+              <Button disabled={printing || assetBusy} onClick={printSponsorReport}><Printer className="h-4 w-4" /> {printing ? "Menyiapkan…" : "Cetak / Simpan PDF"}</Button>
             </div>
-            <div className="min-w-0 rounded-xl bg-slate-200 p-2 sm:p-4 dark:bg-slate-900" aria-label="Isi dokumen PDF">
+            <aside className="event-preview-tools">
+              <details>
+                <summary><SlidersHorizontal size={16} aria-hidden="true" /><span>Desain dokumen</span></summary>
+                <div className="event-preview-options">
+                  <p className="mb-4 text-xs text-muted">Perubahan langsung terlihat. Simpan tema untuk memakai desain yang sama pada sponsor lain di event ini.</p>
+                  <ThemeControls theme={theme} onChange={setTheme} disabled={printing || assetBusy} onAssetBusy={setAssetBusy} />
+                  <Button className="mt-4 w-full" disabled={printing || assetBusy} variant="secondary" onClick={saveTheme}><Save className="h-4 w-4" /> Simpan tema event</Button>
+                </div>
+              </details>
+            </aside>
+            <div className="event-preview-paper" aria-label="Isi dokumen PDF">
               <EventSponsorDocument event={printTarget.event} sponsor={printTarget.sponsor} theme={theme} />
             </div>
           </div>
@@ -383,7 +398,7 @@ export default function EventReportsPage() {
 
 function Section({ title, hint, children, hidden }: { title: string; hint?: string; children: React.ReactNode; hidden?: boolean }) {
   return (
-    <div hidden={hidden}><Card className="mb-4">
+    <div hidden={hidden}><Card className="event-editor-panel mb-4">
       <CardHeader>
         <h3 className="text-sm font-bold">{title}</h3>
         {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
@@ -435,9 +450,10 @@ function EventEditor({
       </div>
 
       <PageHeader eyebrow="Editor laporan" title={draft.name || "Event Baru"} description="Isi profil, metrik, dan bukti sponsor secara bertahap. Semua bagian tetap bisa diubah sebelum disimpan." />
-      <nav className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-5" aria-label="Bagian editor">
-        {steps.map((label, i) => <Button key={label} variant={step === i ? "primary" : "secondary"} aria-current={step === i ? "step" : undefined}
-          onClick={() => setStep(i)} className="justify-start"><span>{i + 1}.</span> {label}</Button>)}
+      <p className="event-editor-progress">Langkah {step + 1} dari {steps.length}</p>
+      <nav className="event-editor-steps" aria-label="Bagian editor">
+        {steps.map((label, i) => <Button key={label} variant="secondary" aria-current={step === i ? "step" : undefined}
+          onClick={() => setStep(i)} className="event-editor-step"><span>{i + 1}</span> {label}</Button>)}
       </nav>
       <Section hidden={step !== 0} title="1 · Info Event" hint="Nama acara, penyelenggara, tanggal, dan lokasi wajib diisi.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
