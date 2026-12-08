@@ -104,7 +104,7 @@ export function printNamed(fileName: string) {
  * sama dipakai untuk "Simpan sebagai PDF", sehingga hasil PDF mengikuti margin
  * dan orientasi di bawah ini (bukan hasil tangkapan layar).
  */
-export function printDocument(options?: { landscape?: boolean; margin?: string; bodyClass?: string; pageNumbers?: boolean }) {
+export function printDocument(options?: { landscape?: boolean; paperSize?: "A4"; margin?: string; bodyClass?: string; pageNumbers?: boolean }) {
   if (typeof document === "undefined") return;
   const style = document.createElement("style");
   style.media = "print";
@@ -115,7 +115,7 @@ export function printDocument(options?: { landscape?: boolean; margin?: string; 
   const pageBox = options?.pageNumbers
     ? ` @bottom-right { content: "Halaman " counter(page) " / " counter(pages); font-size: 8pt; color: #6b7280; }`
     : "";
-  style.textContent = `@page { size: ${options?.landscape ? "landscape" : "auto"}; margin: ${options?.margin ?? "12mm"};${pageBox} }`;
+  style.textContent = `@page { size: ${[options?.paperSize, options?.landscape ? "landscape" : null].filter(Boolean).join(" ") || "auto"}; margin: ${options?.margin ?? "12mm"};${pageBox} }`;
   document.head.appendChild(style);
   if (options?.bodyClass) document.body.classList.add(options.bodyClass);
 

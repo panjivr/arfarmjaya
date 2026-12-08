@@ -640,7 +640,7 @@ export type SponsorEvent = {
   location: string;
   organizer: string; // penyelenggara, mis. nama EO/panitia
   summary?: string; // ringkasan/deskripsi acara & rangkaian program
-  visitorCount?: number; // jumlah pengunjung (0/kosong = belum dicatat)
+  visitorCount?: number; // jumlah pengunjung (kosong = belum dicatat)
   audienceNote?: string; // profil audiens: umur, asal, karakter pengunjung
   followersBefore?: number; // pengikut akun acara sebelum event
   followersAfter?: number; // pengikut akun acara sesudah event
@@ -650,9 +650,18 @@ export type SponsorEvent = {
   mediaCoverage: EventMediaCoverage[];
   closingNote?: string; // penutup: kekurangan & ganti, terima kasih, ajakan berikutnya
   sponsors: EventSponsor[];
+  reportTheme?: EventReportTheme;
   actor: string;
   createdAt: string;
   updatedAt: string;
+};
+
+export type EventReportTheme = {
+  primary: string;
+  accent: string;
+  layout: "editorial" | "minimal";
+  hideEmpty: boolean;
+  showContact: boolean;
 };
 
 /** Data yang dikirim saat membuat atau memperbarui event sponsor. */
@@ -673,4 +682,5 @@ export type SponsorEventInput = {
   mediaCoverage: EventMediaCoverage[];
   closingNote?: string;
   sponsors: EventSponsor[];
+  reportTheme?: EventReportTheme;
 };

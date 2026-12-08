@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { buildEventRecord, DEFAULT_REPORT_THEME, reportInk, reportLink, resolveReportTheme } from "../src/lib/event-reports";
+import { useUiStore } from "../src/lib/store";
+import type { SponsorEventInput } from "../src/lib/types";
+
+const event: SponsorEventInput = {
+  name: "Festival Contoh", organizer: "Panitia", location: "Paseban",
+  startDate: "2026-12-11", endDate: "2026-12-12", visitorCount: 0,
+  mediaCoverage: [], sponsors: [],
+};
+
+test("existing reports without a theme work and retain an explicit zero", () => {
+  const result = buildEventRecord(event);
+  assert.equal(result.ok, true);
+  assert.equal(result.value?.visitorCount, 0);
+  assert.deepEqual(resolveReportTheme(result.value?.reportTheme), DEFAULT_REPORT_THEME);
+});
+
+test("validates report color tokens, safe links, contrast, and real calendar dates", () => {
+  const theme = { ...DEFAULT_REPORT_THEME, primary: "#FC750A", accent: "#00244f", layout: "minimal" as const };
+  assert.deepEqual(buildEventRecord({ ...event, reportTheme: theme }).value?.reportTheme, theme);
+  assert.equal(buildEventRecord({ ...event, reportTheme: { ...theme, accent: "url(https://example.test)" } }).ok, false);
+  assert.equal(buildEventRecord({ ...event, startDate: "2026-02-30" }).ok, false);
+  assert.equal(reportInk("#EEEEEE"), "#000000");
+  assert.equal(reportInk("#112238"), "#FFFFFF");
+  assert.equal(reportLink("https://example.test/proof"), "https://example.test/proof");
+  assert.equal(reportLink("javascript:alert(1)"), undefined);
+});
+
+test("partial sponsor or media rows do not silently discard user input", () => {
+  assert.equal(buildEventRecord({ ...event, mediaCoverage: [{ id: "l", media: "", title: "Liputan acara" }] }).ok, false);
+  assert.equal(buildEventRecord({ ...event, sponsors: [{ id: "s", name: "", level: "Gold", deliverables: [], exposurePoints: [], activities: [], testimonials: [] }] }).ok, false);
+});
+
+test("edits existing event and saves a theme without duplicating it", () => {
+  const initial = useUiStore.getState().saveEventReport(event);
+  assert.ok(initial.ok && initial.event);
+  const id = initial.event.id;
+  const result = useUiStore.getState().saveEventReport({ ...event, id, location: "Lapangan", reportTheme: DEFAULT_REPORT_THEME });
+  assert.ok(result.ok && result.event);
+  assert.equal(result.event.id, id);
+  const records = useUiStore.getState().eventReports.filter((e) => e.id === id);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].location, "Lapangan");
+  assert.deepEqual(records[0].reportTheme, DEFAULT_REPORT_THEME);
+});

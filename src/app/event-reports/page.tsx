@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   CalendarDays,
   Copy,
+  Eye,
+  Search,
   Handshake,
   Pencil,
   Plus,
@@ -24,18 +26,21 @@ import { toast } from "@/components/ui/toast";
 import { EventSponsorDocument } from "@/components/report/event-sponsor-document";
 import { useUiStore } from "@/lib/store";
 import { formatDate, printDocument } from "@/lib/utils";
-import { DELIVERABLE_STATUSES, deliverableSummary } from "@/lib/event-reports";
+import { DEFAULT_REPORT_THEME, DELIVERABLE_STATUSES, HEX_COLOR, REPORT_PRESETS, deliverableSummary, resolveReportTheme } from "@/lib/event-reports";
 import type {
   DeliverableStatus,
   EventDeliverable,
   EventExposurePoint,
   EventMediaCoverage,
   EventSponsor,
+  EventReportTheme,
   EventSponsorActivity,
   EventTestimonial,
   SponsorEvent,
   SponsorEventInput,
 } from "@/lib/types";
+
+import "./event-report.css";
 
 const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
 const today = () => new Date().toISOString().slice(0, 10);
@@ -47,7 +52,7 @@ const numOrUndef = (value: string): number | undefined => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n) : undefined;
 };
 
-const emptyDeliverable = (): EventDeliverable => ({ id: uid(), promise: "", status: "Terpenuhi" });
+const emptyDeliverable = (): EventDeliverable => ({ id: uid(), promise: "", status: "Tidak terpenuhi" });
 const emptyExposure = (): EventExposurePoint => ({ id: uid(), point: "" });
 const emptyActivity = (): EventSponsorActivity => ({ id: uid(), activity: "" });
 const emptyTestimonial = (): EventTestimonial => ({ id: uid(), name: "", quote: "" });
@@ -95,6 +100,7 @@ function toDraft(event: SponsorEvent): Draft {
     socialNote: event.socialNote ?? "",
     mediaCoverage: event.mediaCoverage.map((m) => ({ ...m })),
     closingNote: event.closingNote ?? "",
+    reportTheme: event.reportTheme,
     sponsors: event.sponsors.map((s) => ({
       ...s,
       deliverables: s.deliverables.map((d) => ({ ...d })),
@@ -114,6 +120,12 @@ export default function EventReportsPage() {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SponsorEvent | null>(null);
   const [printTarget, setPrintTarget] = useState<{ event: SponsorEvent; sponsor: EventSponsor } | null>(null);
+  const [theme, setTheme] = useState<EventReportTheme>(DEFAULT_REPORT_THEME);
+  const [printing, setPrinting] = useState(false);
+  const [query, setQuery] = useState("");
+  const term = query.trim().toLocaleLowerCase("id-ID");
+  const visibleEvents = events.filter((event) => [event.name, event.location, event.organizer, ...event.sponsors.map((s) => s.name)]
+    .some((field) => field.toLocaleLowerCase("id-ID").includes(term)));
 
   const totalSponsors = events.reduce((n, e) => n + e.sponsors.length, 0);
   const totalPromises = events.reduce(
@@ -121,22 +133,62 @@ export default function EventReportsPage() {
     0,
   );
 
-  function printSponsorReport(event: SponsorEvent, sponsor: EventSponsor) {
+  function openPreview(event: SponsorEvent, sponsor: EventSponsor) {
+    setTheme(resolveReportTheme(event.reportTheme));
     setPrintTarget({ event, sponsor });
-    toast.info("Pada dialog cetak, pilih tujuan “Simpan sebagai PDF”.");
+  }
+
+  async function printSponsorReport() {
+    if (!printTarget || printing) return;
+    setPrinting(true);
     const previousTitle = document.title;
-    document.title = `Laporan Sponsor - ${sponsor.name} - ${event.name}`.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 120);
-    const restoreTitle = () => {
-      document.title = previousTitle;
-      window.removeEventListener("afterprint", restoreTitle);
-    };
-    window.addEventListener("afterprint", restoreTitle);
-    setTimeout(() => {
-      const area = document.getElementById("report-print-area");
-      if (area) area.style.setProperty("--report-print-zoom", "1");
-      printDocument({ margin: "12mm", bodyClass: "printing-report", pageNumbers: true });
-      window.setTimeout(restoreTitle, 8000);
-    }, 350);
+    try {
+      const images = Array.from(document.querySelectorAll<HTMLImageElement>("#report-print-area img"));
+      await Promise.race([
+        Promise.allSettled(images.map((image) => image.decode())),
+        new Promise((resolve) => window.setTimeout(resolve, 2200)),
+      ]);
+      if (images.some((image) => !image.complete || !image.naturalWidth)) {
+        toast.info("Sebagian foto belum tampil. Tautan bukti tetap disertakan.");
+      } else {
+        toast.info("Pilih “Simpan sebagai PDF” pada dialog cetak.");
+      }
+      document.title = `Laporan Sponsor - ${printTarget.sponsor.name} - ${printTarget.event.name}`.replace(/[\\/:*?"<>|]+/g, " ").slice(0, 120);
+      const restoreTitle = () => {
+        document.title = previousTitle;
+        window.removeEventListener("afterprint", restoreTitle);
+      };
+      window.addEventListener("afterprint", restoreTitle);
+      try {
+        printDocument({ paperSize: "A4", margin: "12mm", bodyClass: "printing-report", pageNumbers: true });
+      } finally {
+        window.setTimeout(restoreTitle, 8000);
+      }
+    } finally {
+      setPrinting(false);
+    }
+  }
+
+  function saveTheme() {
+    if (!printTarget) return;
+    const latest = events.find((e) => e.id === printTarget.event.id);
+    if (!latest) {
+      toast.error("Event tidak lagi tersedia.");
+      return;
+    }
+    const result = saveEventReport({ ...toDraft(latest), reportTheme: theme });
+    if (!result.ok || !result.event) {
+      toast.error(result.message ?? "Tema belum tersimpan.");
+      return;
+    }
+    const sponsor = result.event.sponsors.find((s) => s.id === printTarget.sponsor.id);
+    if (!sponsor) {
+      setPrintTarget(null);
+      toast.info("Tema tersimpan. Sponsor yang dibuka sudah tidak tersedia.");
+      return;
+    }
+    setPrintTarget({ event: result.event, sponsor });
+    toast.success("Tema PDF tersimpan untuk event ini.");
   }
 
   function handleSave() {
@@ -164,7 +216,7 @@ export default function EventReportsPage() {
           <PageHeader
             eyebrow="Laporan"
             title="Laporan Event"
-            description="Laporan pasca-acara untuk sponsor: janji vs realisasi, bukti eksposur logo, angka media sosial, dan testimoni — satu laporan khusus per sponsor, siap dicetak sebagai PDF."
+            description="Kelola hasil acara, buktikan komitmen, dan siapkan PDF khusus untuk setiap sponsor."
             action={
               <Button onClick={() => setDraft(blankDraft())}>
                 <Plus className="h-4 w-4" /> Event Baru
@@ -178,6 +230,15 @@ export default function EventReportsPage() {
             <StatCard label="Janji Tercatat" value={totalPromises} icon={Users} tone="amber" hint="Di semua event & sponsor" />
           </div>
 
+          {events.length > 0 && (
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 sm:p-4">
+              <label className="flex w-full items-center gap-2 sm:max-w-sm">
+                <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                <Input type="search" aria-label="Cari event atau sponsor" placeholder="Cari event, sponsor, atau lokasi…" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </label>
+              <span className="text-sm text-muted">{visibleEvents.length} dari {events.length} event</span>
+            </div>
+          )}
           {events.length === 0 ? (
             <EmptyState
               icon={Handshake}
@@ -189,20 +250,23 @@ export default function EventReportsPage() {
                 </Button>
               }
             />
+          ) : visibleEvents.length === 0 ? (
+            <EmptyState icon={Search} title="Event tidak ditemukan" description="Coba kata kunci lain atau kosongkan pencarian."
+              action={<Button variant="secondary" onClick={() => setQuery("")}>Hapus pencarian</Button>} />
           ) : (
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              {events.map((event) => (
+              {visibleEvents.map((event) => (
                 <Card key={event.id}>
                   <CardHeader>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <h3 className="truncate text-base font-bold">{event.name}</h3>
+                        <h3 className="break-words text-base font-bold">{event.name}</h3>
                         <p className="mt-0.5 text-xs text-muted">
                           {formatDate(event.startDate)} – {formatDate(event.endDate)} · {event.location}
                         </p>
                         <p className="text-xs text-muted">
                           {event.sponsors.length} sponsor
-                          {event.visitorCount ? ` · ${event.visitorCount.toLocaleString("id-ID")} pengunjung` : ""}
+                          {event.visitorCount !== undefined ? ` · ${event.visitorCount.toLocaleString("id-ID")} pengunjung` : ""}
                         </p>
                       </div>
                       <div className="flex shrink-0 gap-1.5">
@@ -216,6 +280,7 @@ export default function EventReportsPage() {
                           onClick={() => {
                             const r = duplicateEventReport(event.id);
                             if (r.ok) toast.success("Event disalin.");
+                            else toast.error("Event tidak dapat disalin.");
                           }}
                         >
                           <Copy className="h-4 w-4" />
@@ -234,16 +299,16 @@ export default function EventReportsPage() {
                         {event.sponsors.map((sponsor) => {
                           const sum = deliverableSummary(event, sponsor.id);
                           return (
-                            <li key={sponsor.id} className="flex items-center justify-between gap-3 py-2.5">
+                            <li key={sponsor.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-semibold">{sponsor.name}</p>
+                                <p className="break-words text-sm font-semibold">{sponsor.name}</p>
                                 <p className="text-xs text-muted">
                                   {sponsor.level ? `${sponsor.level} · ` : ""}
                                   {sum.total > 0 ? `${sum.done}/${sum.total} janji terpenuhi` : "belum ada janji"}
                                 </p>
                               </div>
-                              <Button variant="secondary" onClick={() => printSponsorReport(event, sponsor)}>
-                                <Printer className="h-4 w-4" /> Cetak Laporan
+                              <Button variant="secondary" onClick={() => openPreview(event, sponsor)}>
+                                <Eye className="h-4 w-4" /> Pratinjau PDF
                               </Button>
                             </li>
                           );
@@ -279,10 +344,30 @@ export default function EventReportsPage() {
         </div>
       </Modal>
 
+      <Modal open={Boolean(printTarget)} onClose={() => { if (!printing) setPrintTarget(null); }}
+        title="Pratinjau Laporan Sponsor" size="xl" description={printTarget ? `${printTarget.event.name} · ${printTarget.sponsor.name}` : undefined}>
+        {printTarget && (
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[270px_minmax(0,1fr)]">
+            <div className="min-w-0 rounded-xl border border-border bg-card p-4 lg:self-start">
+              <h3 className="font-bold">Desain dokumen</h3>
+              <p className="mb-4 mt-1 text-xs text-muted">Penyesuaian langsung terlihat di pratinjau. Simpan untuk memakai tema ini pada sponsor lain di event yang sama.</p>
+              <ThemeControls theme={theme} onChange={setTheme} disabled={printing} />
+              <div className="mt-4 grid gap-2">
+                <Button disabled={printing} onClick={printSponsorReport}><Printer className="h-4 w-4" /> {printing ? "Menyiapkan…" : "Cetak / Simpan PDF"}</Button>
+                <Button disabled={printing} variant="secondary" onClick={saveTheme}><Save className="h-4 w-4" /> Simpan tema event</Button>
+              </div>
+            </div>
+            <div className="min-w-0 rounded-xl bg-slate-200 p-2 sm:p-4 dark:bg-slate-900" aria-label="Isi dokumen PDF">
+              <EventSponsorDocument event={printTarget.event} sponsor={printTarget.sponsor} theme={theme} />
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {printTarget &&
         createPortal(
-          <div id="report-print-area">
-            <EventSponsorDocument event={printTarget.event} sponsor={printTarget.sponsor} />
+          <div id="report-print-area" aria-hidden="true" inert={!printing}>
+            <EventSponsorDocument event={printTarget.event} sponsor={printTarget.sponsor} theme={theme} />
           </div>,
           document.body,
         )}
@@ -292,15 +377,15 @@ export default function EventReportsPage() {
 
 /* ── Editor ─────────────────────────────────────────────────────────────── */
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+function Section({ title, hint, children, hidden }: { title: string; hint?: string; children: React.ReactNode; hidden?: boolean }) {
   return (
-    <Card className="mb-4">
+    <div hidden={hidden}><Card className="mb-4">
       <CardHeader>
         <h3 className="text-sm font-bold">{title}</h3>
         {hint && <p className="mt-0.5 text-xs text-muted">{hint}</p>}
       </CardHeader>
       <CardContent>{children}</CardContent>
-    </Card>
+    </Card></div>
   );
 }
 
@@ -323,6 +408,8 @@ function EventEditor({
   onBack: () => void;
   onSave: () => void;
 }) {
+  const steps = ["Info event", "Audiens & media", "Sponsor", "Penutup"] as const;
+  const [step, setStep] = useState(0);
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
 
   const setSponsor = (id: string, patch: Partial<EventSponsor>) =>
@@ -343,7 +430,12 @@ function EventEditor({
         </Button>
       </div>
 
-      <Section title="1 · Info Event">
+      <PageHeader eyebrow="Editor laporan" title={draft.name || "Event Baru"} description="Isi profil, metrik, dan bukti sponsor secara bertahap. Semua bagian tetap bisa diubah sebelum disimpan." />
+      <nav className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Bagian editor">
+        {steps.map((label, i) => <Button key={label} variant={step === i ? "primary" : "secondary"} aria-current={step === i ? "step" : undefined}
+          onClick={() => setStep(i)} className="justify-start"><span>{i + 1}.</span> {label}</Button>)}
+      </nav>
+      <Section hidden={step !== 0} title="1 · Info Event" hint="Nama acara, penyelenggara, tanggal, dan lokasi wajib diisi.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Nama event">
             <Input value={draft.name} onChange={(e) => set({ name: e.target.value })} placeholder="mis. Festival Kopi Ponorogo 2026" />
@@ -370,7 +462,7 @@ function EventEditor({
         </div>
       </Section>
 
-      <Section title="2 · Pengunjung, Media Sosial & Liputan" hint="Angka media sosial wajib dari tangkapan layar/export resmi platform — bukan perkiraan.">
+      <Section hidden={step !== 1} title="2 · Pengunjung, Media Sosial & Liputan" hint="Angka media sosial wajib dari tangkapan layar/export resmi platform — bukan perkiraan.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field label="Jumlah pengunjung">
             <Input type="number" min={0} value={draft.visitorCount ?? ""} onChange={(e) => set({ visitorCount: numOrUndef(e.target.value) })} placeholder="Total selama acara" />
@@ -413,7 +505,7 @@ function EventEditor({
         </div>
       </Section>
 
-      <Section title="3 · Sponsor & Janjinya" hint="Satu laporan dicetak per sponsor. Setiap janji di kesepakatan wajib punya satu baris — jangan ada yang disembunyikan.">
+      <Section hidden={step !== 2} title="3 · Sponsor & Janjinya" hint="Satu laporan dicetak per sponsor. Setiap janji di kesepakatan wajib punya satu baris — jangan ada yang disembunyikan.">
         {draft.sponsors.map((sponsor, index) => (
           <SponsorEditor
             key={sponsor.id}
@@ -429,14 +521,14 @@ function EventEditor({
         </Button>
       </Section>
 
-      <Section title="4 · Penutup Laporan" hint="Kekurangan & gantinya, terima kasih, dan ajakan untuk edisi berikutnya. Kosongkan untuk memakai teks penutup baku.">
+      <Section hidden={step !== 3} title="4 · Penutup Laporan" hint="Kekurangan & gantinya, terima kasih, dan ajakan untuk edisi berikutnya. Kosongkan untuk memakai teks penutup baku.">
         <Textarea rows={4} value={draft.closingNote ?? ""} onChange={(e) => set({ closingNote: e.target.value })} />
       </Section>
 
-      <div className="flex justify-end pb-4">
-        <Button onClick={onSave}>
-          <Save className="h-4 w-4" /> {draft.id ? "Simpan Perubahan" : "Simpan Event"}
-        </Button>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+        <Button variant="secondary" disabled={step === 0} onClick={() => setStep(step - 1)}>Sebelumnya</Button>
+        {step < steps.length - 1 ? <Button onClick={() => setStep(step + 1)}>Lanjut: {steps[step + 1]}</Button>
+          : <Button onClick={onSave}><Save className="h-4 w-4" /> {draft.id ? "Simpan Perubahan" : "Simpan Event"}</Button>}
       </div>
     </>
   );
@@ -467,7 +559,7 @@ function SponsorEditor({
   return (
     <div className="mb-5 rounded-xl border border-border p-4">
       <div className="mb-3 flex items-center justify-between gap-2">
-        <p className="text-sm font-bold">Sponsor {index + 1}</p>
+        <p className="break-words text-sm font-bold">{sponsor.name || `Sponsor ${index + 1}`}</p>
         {canRemove && (
           <Button variant="ghost" className="text-danger" onClick={onRemove}>
             <Trash2 className="h-4 w-4" /> Hapus Sponsor
@@ -490,9 +582,9 @@ function SponsorEditor({
       <p className="mb-2 mt-5 text-xs font-semibold uppercase tracking-wide text-muted">Janji vs realisasi</p>
       {sponsor.deliverables.map((d) => (
         <div key={d.id} className="mb-3 rounded-lg bg-slate-50 p-3 dark:bg-slate-900/40">
-          <div className="flex items-start gap-2">
-            <Input placeholder="Janji di kesepakatan, mis. Logo di backdrop panggung" value={d.promise} onChange={(e) => setDeliverable(d.id, { promise: e.target.value })} />
-            <Select className="w-48 shrink-0" value={d.status} onChange={(e) => setDeliverable(d.id, { status: e.target.value as DeliverableStatus })}>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,190px)_auto]">
+            <Input className="col-span-2 sm:col-span-1" aria-label="Komitmen sponsor" placeholder="Janji di kesepakatan, mis. Logo di backdrop panggung" value={d.promise} onChange={(e) => setDeliverable(d.id, { promise: e.target.value })} />
+            <Select aria-label="Status realisasi" value={d.status} onChange={(e) => setDeliverable(d.id, { status: e.target.value as DeliverableStatus })}>
               {DELIVERABLE_STATUSES.map((status) => (
                 <option key={status} value={status}>{status}</option>
               ))}
@@ -553,5 +645,41 @@ function SponsorEditor({
         <Plus className="h-4 w-4" /> Tambah Testimoni
       </Button>
     </div>
+  );
+}
+
+function ThemeControls({ theme, onChange, disabled }: { theme: EventReportTheme; onChange: (theme: EventReportTheme) => void; disabled: boolean }) {
+  return (
+    <fieldset disabled={disabled} className="grid gap-4">
+      <div>
+        <p className="mb-2 text-sm font-semibold">Palet siap pakai</p>
+        <div className="grid grid-cols-2 gap-2">
+          {REPORT_PRESETS.map(({ name, primary, accent }) => (
+            <Button key={name} variant="secondary" aria-pressed={theme.primary.toLowerCase() === primary.toLowerCase() && theme.accent.toLowerCase() === accent.toLowerCase()}
+              className="justify-start px-2 aria-pressed:ring-2 aria-pressed:ring-blue-500" onClick={() => onChange({ ...theme, primary, accent })}>
+              <span className="h-3 w-3 shrink-0 rounded-full border border-black/20" style={{ background: primary }} aria-hidden="true" />{name}
+            </Button>
+          ))}
+        </div>
+      </div>
+      {(["primary", "accent"] as const).map((key) => (
+        <label key={key} className="flex items-center justify-between gap-2 text-sm font-medium">
+          {key === "primary" ? "Warna utama" : "Warna aksen"}
+          <span className="font-mono text-xs text-muted">{HEX_COLOR.test(theme[key]) ? theme[key].toUpperCase() : "—"}</span>
+          <input type="color" className="h-10 w-12 cursor-pointer rounded border border-border bg-card p-1"
+            value={theme[key]} onChange={(e) => onChange({ ...theme, [key]: e.target.value })} />
+        </label>
+      ))}
+      <Field label="Gaya sampul">
+        <Select value={theme.layout} onChange={(e) => onChange({ ...theme, layout: e.target.value === "minimal" ? "minimal" : "editorial" })}>
+          <option value="editorial">Editorial berwarna</option>
+          <option value="minimal">Minimal / hemat tinta</option>
+        </Select>
+      </Field>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={theme.hideEmpty}
+        onChange={(e) => onChange({ ...theme, hideEmpty: e.target.checked })} /> Sembunyikan bagian kosong</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4" checked={theme.showContact}
+        onChange={(e) => onChange({ ...theme, showContact: e.target.checked })} /> Cantumkan kontak sponsor</label>
+    </fieldset>
   );
 }
