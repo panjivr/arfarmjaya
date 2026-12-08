@@ -17,12 +17,30 @@ export const REPORT_PRESETS = [
   { name: "Monokrom", primary: "#20242C", accent: "#89919E" },
 ] as const;
 
+export const EVENT_PHOTO_MAX = 12;
+export const EVENT_PHOTO_LIMIT = 150_000;
+export const EVENT_ALBUM_BUDGET = 4_500_000;
+
 export const HEX_COLOR = /^#[\da-f]{6}$/i;
 export const REPORT_IMAGE_LIMIT = { coverImage: 180_000, eventLogo: 38_000 } as const;
 const rasterDataUrl = /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/]+={0,2}$/i;
 
 export function isReportImage(value: unknown, kind: keyof typeof REPORT_IMAGE_LIMIT): value is string {
   return typeof value === "string" && value.length <= REPORT_IMAGE_LIMIT[kind] && rasterDataUrl.test(value);
+}
+
+export function isEventPhoto(value: unknown): value is string {
+  return typeof value === "string" && value.length <= EVENT_PHOTO_LIMIT && rasterDataUrl.test(value);
+}
+
+export function photoSource(value?: string): string | undefined {
+  if (!value?.trim()) return undefined;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const themeSchema = z.object({
@@ -148,6 +166,16 @@ const eventDetailsSchema = z.object({
   days: z.array(eventDaySchema).max(60),
 }).strict();
 
+const eventPhotoSchema = z.object({
+  id: text(100).min(1),
+  image: z.string().refine(isEventPhoto, "Foto harus JPG, PNG, atau WebP dan muat setelah dikompres."),
+  caption: text(160).min(1, "Isi judul foto."),
+  date: dateText.optional(),
+  source: optionalText(1000).refine((value) => !value || Boolean(photoSource(value)), "Gunakan tautan https:// tanpa nama pengguna atau sandi."),
+}).strict();
+
+const eventAlbumSchema = z.array(eventPhotoSchema).max(EVENT_PHOTO_MAX).optional();
+
 const sponsorSchema = z.object({
   id: text(100).min(1),
   name: text(200).min(1),
@@ -158,6 +186,8 @@ const sponsorSchema = z.object({
   activities: z.array(sponsorActivitySchema).max(100),
   testimonials: z.array(testimonialSchema).max(100),
   followUps: z.array(sponsorFollowUpSchema).max(50).optional(),
+  printEvidence: eventAlbumSchema,
+  digitalEvidence: eventAlbumSchema,
 }).strict();
 
 const mediaCoverageSchema = z.object({
@@ -186,6 +216,7 @@ export const sponsorEventInputSchema = z.object({
   sponsors: z.array(sponsorSchema).max(100),
   reportTheme: themeSchema.optional(),
   reportDetails: eventDetailsSchema.optional(),
+  activityPhotos: eventAlbumSchema,
 }).strict();
 
 /**
@@ -208,7 +239,7 @@ export function buildEventRecord(
         testimonials: (sponsor.testimonials ?? []).filter((t) => t.name?.trim() || t.quote?.trim()),
         followUps: sponsor.followUps?.filter((f) => f.action?.trim() || f.owner?.trim() || f.dueDate || f.note?.trim() || f.status !== "Direncanakan"),
       }))
-      .filter((sponsor) => sponsor.name?.trim() || sponsor.contact?.trim() || sponsor.level?.trim() || sponsor.deliverables.length || sponsor.exposurePoints.length || sponsor.activities.length || sponsor.testimonials.length || sponsor.followUps?.length),
+      .filter((sponsor) => sponsor.name?.trim() || sponsor.contact?.trim() || sponsor.level?.trim() || sponsor.deliverables.length || sponsor.exposurePoints.length || sponsor.activities.length || sponsor.testimonials.length || sponsor.followUps?.length || sponsor.printEvidence?.length || sponsor.digitalEvidence?.length),
     mediaCoverage: (data.mediaCoverage ?? []).filter((m) => m.media?.trim() || m.title?.trim() || m.url?.trim()),
     reportDetails: data.reportDetails && {
       ...data.reportDetails,
@@ -223,6 +254,13 @@ export function buildEventRecord(
   }
   if (parsed.data.endDate < parsed.data.startDate) {
     return { ok: false, message: "Tanggal selesai tidak boleh sebelum tanggal mulai." };
+  }
+  const photos = [
+    ...(parsed.data.activityPhotos ?? []),
+    ...parsed.data.sponsors.flatMap((sponsor) => [...(sponsor.printEvidence ?? []), ...(sponsor.digitalEvidence ?? [])]),
+  ];
+  if (photos.reduce((size, item) => size + item.image.length, 0) > EVENT_ALBUM_BUDGET) {
+    return { ok: false, message: "Kapasitas album event penuh. Kurangi beberapa foto atau gunakan berkas lebih ringan." };
   }
   const days = parsed.data.reportDetails?.days ?? [];
   if (days.some((day) => day.date < parsed.data.startDate || day.date > parsed.data.endDate)) {
