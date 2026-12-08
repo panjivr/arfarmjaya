@@ -26,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
+import { syncNow } from "@/components/sync-provider";
 import { EventSponsorDocument } from "@/components/report/event-sponsor-document";
 import { useUiStore } from "@/lib/store";
 import { compressImage, formatDate, printDocument } from "@/lib/utils";
@@ -349,10 +350,21 @@ export default function EventReportsPage() {
           <Button variant="secondary" onClick={() => setDeleteTarget(null)}>Batal</Button>
           <Button
             variant="danger"
-            onClick={() => {
-              if (deleteTarget) deleteEventReport(deleteTarget.id);
+            onClick={async () => {
+              if (!deleteTarget) return;
+              const target = deleteTarget;
+              // Daftar langsung terbarui: hapus lokal dulu, lalu tunggu
+              // server mengonfirmasi sebelum mengklaim sukses. Sebelumnya
+              // toast "dihapus" muncul seketika walau kiriman ke server
+              // gagal/dibatalkan — event lalu muncul lagi saat sesi berikut.
               setDeleteTarget(null);
-              toast.success("Laporan event dihapus.");
+              deleteEventReport(target.id);
+              const result = await syncNow();
+              if (result.ok) {
+                toast.success("Laporan event dihapus.");
+              } else {
+                toast.error(result.message ?? "Hapus belum tersimpan ke server. Biarkan halaman terbuka lalu tekan “Coba simpan lagi” pada penanda simpan.");
+              }
             }}
           >
             Hapus

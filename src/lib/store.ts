@@ -214,6 +214,17 @@ type State = {
   sidebarOpen: boolean;
   commandOpen: boolean;
   user: SessionUser | null;
+  /**
+   * Tanda snapshot terakhir yang sudah diakui server (tanda tangan + stempel
+   * waktu server). Disimpan BERSAMA data di IndexedDB — bukan di
+   * sessionStorage yang hilang tiap tab/sesi baru — supaya hapus/edit yang
+   * belum sempat terkirim tetap dikenali sebagai perubahan lokal saat
+   * aplikasi dibuka lagi, bukan disangka cache usang lalu ditimpa data
+   * server (penyebab event yang sudah dihapus muncul lagi).
+   * Bukan bagian WORKSPACE_KEYS: tidak ikut terkirim ke server.
+   */
+  syncAckSig?: string;
+  syncAckUpdatedAt?: string;
 
   products: Product[];
   movements: StockMovement[];
@@ -913,7 +924,12 @@ export const useUiStore = create<State & Actions>()(
         if (!persisted || typeof persisted !== "object") return current;
         const cache = persisted as Record<string, unknown>;
         const business = parseWorkspace(cache);
-        return { ...current, ...business, theme: cache.theme === "dark" ? "dark" : "light", user: cache.user as State["user"], loginNoticeSeen: cache.loginNoticeSeen === true };
+        return { ...current, ...business, theme: cache.theme === "dark" ? "dark" : "light", user: cache.user as State["user"], loginNoticeSeen: cache.loginNoticeSeen === true,
+          // Tanda akuisisi server ikut dipulihkan dari cache yang sama dengan
+          // datanya (satu penulisan IndexedDB), jadi keduanya tidak mungkin
+          // berbeda versi — lihat komentar pada State.syncAckSig.
+          syncAckSig: typeof cache.syncAckSig === "string" ? cache.syncAckSig : undefined,
+          syncAckUpdatedAt: typeof cache.syncAckUpdatedAt === "string" ? cache.syncAckUpdatedAt : undefined };
       },
       migrate: (persisted) => {
         const state = persisted as Partial<State> | undefined;
@@ -928,6 +944,8 @@ export const useUiStore = create<State & Actions>()(
       partialize: (s) => ({
         theme: s.theme,
         user: s.user,
+        syncAckSig: s.syncAckSig,
+        syncAckUpdatedAt: s.syncAckUpdatedAt,
         products: s.products,
         movements: s.movements,
         categories: s.categories,

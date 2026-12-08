@@ -118,3 +118,70 @@ test("photo validation rejects non-raster payloads, unsafe source URLs, and albu
   const sponsor = { id: "s", name: "Mitra", deliverables: [], exposurePoints: [], activities: [], testimonials: [], printEvidence: album, digitalEvidence: album };
   assert.equal(buildEventRecord({ ...event, activityPhotos: album, sponsors: [sponsor] }).ok, false);
 });
+
+// ── Regresi dari branch fix/laporan-event-hapus ──────────────────────────
+// Draft persis seperti yang dikirim page.tsx saat Ubah: SponsorEventInput + id.
+const editDraft = {
+  id: "evt-123",
+  name: "TEST-HAPUS",
+  startDate: "2026-12-08",
+  endDate: "2026-12-08",
+  location: "Ponorogo",
+  organizer: "Panitia",
+  summary: "",
+  audienceNote: "",
+  socialNote: "",
+  closingNote: "",
+  mediaCoverage: [],
+  sponsors: [
+    {
+      id: "s1",
+      name: "Sponsor A",
+      deliverables: [{ id: "d1", promise: "Logo di backdrop", status: "Terpenuhi" }],
+      exposurePoints: [],
+      activities: [],
+      testimonials: [],
+    },
+  ],
+};
+
+test("edit draft carrying the event id saves (regression: strict schema rejected unknown key id)", () => {
+  const result = buildEventRecord(editDraft as never);
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.value?.name, "TEST-HAPUS");
+  // `id` tidak bocor ke nilai tersimpan.
+  assert.equal("id" in (result.value as Record<string, unknown>), false);
+});
+test("create draft without id still saves", () => {
+  const { id: _id, ...createDraft } = editDraft;
+  void _id;
+  const result = buildEventRecord(createDraft as never);
+  assert.equal(result.ok, true, result.message);
+});
+test("end date before start date is still rejected", () => {
+  const result = buildEventRecord({ ...editDraft, endDate: "2026-12-01" } as never);
+  assert.equal(result.ok, false);
+  assert.match(result.message ?? "", /Tanggal selesai/);
+});
+test("empty child rows are dropped, filled rows are kept", () => {
+  const result = buildEventRecord({
+    ...editDraft,
+    sponsors: [
+      {
+        id: "s1",
+        name: "Sponsor A",
+        deliverables: [
+          { id: "d1", promise: "Logo di backdrop", status: "Terpenuhi" },
+          { id: "d2", promise: "   ", status: "Terpenuhi" },
+        ],
+        exposurePoints: [],
+        activities: [],
+        testimonials: [],
+      },
+      { id: "s2", name: "   ", deliverables: [], exposurePoints: [], activities: [], testimonials: [] },
+    ],
+  } as never);
+  assert.equal(result.ok, true, result.message);
+  assert.equal(result.value?.sponsors.length, 1);
+  assert.equal(result.value?.sponsors[0].deliverables.length, 1);
+});

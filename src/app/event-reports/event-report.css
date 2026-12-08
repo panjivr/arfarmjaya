@@ -318,12 +318,12 @@
 }
 .event-doc-metric:first-child { border-inline-start: 0; }
 .event-doc-metric span { line-height: 1.28; font-weight: 600; }
-.event-doc-metric strong { letter-spacing: -.035em; }
+.event-doc-metric strong { letter-spacing: -.035em; color: var(--event-accent); }
 .event-doc-progress, .event-doc-method, .event-doc blockquote { background: var(--event-paper-tint); }
 .event-doc-progress { border: 1px solid var(--event-paper-rule); }
 .event-doc-progress-bar { height: 8px; border-radius: 2px; overflow: hidden; }
 .event-doc-table th, .event-doc-table td, .event-doc-proof { border-color: var(--event-paper-rule); }
-.event-doc-table th { background: var(--event-paper-tint); color: #19241f; border-bottom: 1.5px solid var(--event-primary); }
+.event-doc-table th { background: var(--event-primary); color: var(--event-cover-ink); border-bottom: 1.5px solid var(--event-primary); }
 .event-doc-table tbody tr:nth-child(even) { background: #fafbfa; }
 .event-doc-proof figcaption { border-top: 1px solid var(--event-paper-rule); }
 .event-doc-day { border-bottom-color: var(--event-paper-rule); padding-block: 9px; }
