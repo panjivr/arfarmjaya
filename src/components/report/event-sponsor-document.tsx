@@ -7,11 +7,11 @@ import { formatLongDate } from "@/lib/letters";
 import { numberFmt } from "@/lib/utils";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="event-doc-section"><h2>{title}</h2>{children}</section>;
+  return <section className="event-doc-section"><h2><span>{title}</span></h2>{children}</section>;
 }
 
 function Metric({ label, value }: { label: string; value: string }) {
-  return <div className="event-doc-metric"><strong>{value}</strong><span>{label}</span></div>;
+  return <div className="event-doc-metric"><span>{label}</span><strong>{value}</strong></div>;
 }
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -38,6 +38,8 @@ function Proof({ url, caption }: { url: string; caption: string }) {
   );
 }
 
+const STATUS_TONES = ["#15785c", "#116398", "#b45309", "#58667b", "#b52b44"] as const;
+
 const fmt = (value?: number) => value === undefined ? "—" : numberFmt.format(value);
 const empty = (label: string) => <p className="event-doc-muted">{label}</p>;
 
@@ -55,25 +57,51 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
   return (
     <article className={`report-doc event-doc event-doc--${t.layout}`} style={vars}>
       <header className="event-doc-cover">
-        <p className="event-doc-kicker">Laporan pasca-acara · Sponsor</p>
-        <h1>{event.name}</h1>
-        <p>{period} · {event.location}</p>
-        <div className="event-doc-recipient">
-          <span>Disiapkan untuk</span><strong>{sponsor.name}</strong>
-          {sponsor.level && <span>{sponsor.level}</span>}
-          {t.showContact && sponsor.contact && <span>PIC: {sponsor.contact}</span>}
+        <svg aria-hidden="true" className="event-cover-motif" viewBox="0 0 360 690" preserveAspectRatio="xMaxYMid slice">
+          <g fill="none" stroke="currentColor" strokeWidth="1.4">
+            <path d="M395 40C147 47 178 247 352 300S502 533 301 609 87 803 352 806" />
+            <path d="M387 55C161 63 189 242 358 292S512 518 309 595 111 774 358 778" />
+            <path d="M380 70C174 79 202 236 363 283S519 504 319 582 134 744 363 748" />
+            <path d="M372 85C189 94 215 230 370 274S525 489 328 570 157 714 370 720" />
+            <path d="M365 100C201 112 228 224 375 266S533 473 337 555 179 684 375 690" />
+            <path d="M358 115C214 126 240 218 381 257S542 459 344 542 203 656 381 662" />
+            <path d="M350 131C229 143 252 212 387 249S549 444 353 529 226 625 387 633" />
+            <path d="M344 146C243 159 266 205 393 239S554 430 362 515 250 596 393 605" />
+          </g>
+          <path d="M395 198C277 175 275 322 409 330M394 527C267 555 266 624 395 630" fill="none" stroke="currentColor" strokeWidth="23" opacity=".13" />
+        </svg>
+        <div className="event-cover-content">
+          <div className="event-cover-top">
+            <p><b aria-hidden="true" /> Laporan pasca-acara</p>
+            <span>{event.startDate.slice(0, 4)}</span>
+          </div>
+          <div className="event-cover-title">
+            <p className="event-doc-kicker">Laporan sponsor</p>
+            <h1>{event.name}</h1>
+            <p className="event-cover-period">{period}<br />{event.location}</p>
+          </div>
+          <div className="event-cover-bottom">
+            <div className="event-doc-recipient">
+              <span className="event-cover-label">Disiapkan untuk</span>
+              <strong>{sponsor.name}</strong>
+              {sponsor.level && <span>{sponsor.level}</span>}
+              {t.showContact && sponsor.contact && <span>PIC: {sponsor.contact}</span>}
+            </div>
+            <div className="event-cover-organizer"><span className="event-cover-label">Disusun oleh</span><strong>{event.organizer}</strong></div>
+          </div>
         </div>
-        <p className="event-doc-byline">Disusun oleh {event.organizer}</p>
       </header>
 
+      <div className="event-doc-body">
+      <div className="event-doc-masthead"><strong>{event.name}</strong><span>Laporan sponsor / {sponsor.name}</span></div>
       <Section title="Ringkasan Eksekutif">
+        {event.summary && <p className="event-doc-lead">{event.summary}</p>}
         <div className="event-doc-metrics">
           <Metric label="Komitmen terpenuhi" value={sum.total ? `${sum.done} / ${sum.total}` : "—"} />
           <Metric label="Pengunjung tercatat" value={fmt(event.visitorCount)} />
           <Metric label="Jangkauan tercatat" value={fmt(event.reach)} />
           <Metric label="Interaksi tercatat" value={fmt(event.engagement)} />
         </div>
-        {event.summary && <p className="event-doc-copy">{event.summary}</p>}
         <dl className="event-doc-facts">
           <Fact label="Periode kegiatan" value={period} />
           <Fact label="Lokasi" value={event.location} />
@@ -83,7 +111,7 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
       </Section>
 
       {(event.visitorCount !== undefined || event.audienceNote || !t.hideEmpty) && (
-        <Section title="Pengunjung & Audiens">
+        <Section title="Profil Audiens">
           <dl className="event-doc-facts"><Fact label="Jumlah pengunjung" value={event.visitorCount === undefined ? "Belum dicatat" : `${fmt(event.visitorCount)} orang`} /></dl>
           {event.audienceNote ? <p className="event-doc-copy">{event.audienceNote}</p> : empty("Profil audiens belum dicatat.")}
         </Section>
@@ -91,13 +119,19 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
 
       <Section title="Komitmen vs Realisasi">
         {sum.total ? <>
-          <div className="event-doc-statuses">
-            {DELIVERABLE_STATUSES.map((s) => <span key={s}><b>{sum.counts[s]}</b> {s}</span>)}
+          <div className="event-doc-progress">
+            <div className="event-doc-progress-head"><strong>{Math.round(sum.done / sum.total * 100)}%</strong><span>komitmen terpenuhi atau terlampaui<br /><b>{sum.done} dari {sum.total} komitmen</b></span></div>
+            <div className="event-doc-progress-bar" aria-hidden="true">
+              {DELIVERABLE_STATUSES.map((s, i) => sum.counts[s] > 0 && <span key={s} style={{ flexGrow: sum.counts[s], backgroundColor: STATUS_TONES[i] }} />)}
+            </div>
+            <ul className="event-doc-statuses">
+              {DELIVERABLE_STATUSES.map((s, i) => <li key={s}><i style={{ backgroundColor: STATUS_TONES[i] }} aria-hidden="true" /><b>{sum.counts[s]}</b> {s}</li>)}
+            </ul>
           </div>
           <table className="event-doc-table">
             <thead><tr><th scope="col">No.</th><th scope="col">Komitmen & status</th><th scope="col">Realisasi & bukti</th></tr></thead>
             <tbody>{sponsor.deliverables.map((d, i) => (
-              <tr key={d.id}><td>{i + 1}</td><td><strong>{d.promise}</strong><span className="event-doc-status">{d.status}</span></td>
+              <tr key={d.id}><td>{String(i + 1).padStart(2, "0")}</td><td><strong>{d.promise}</strong><span className="event-doc-status" style={{ color: STATUS_TONES[DELIVERABLE_STATUSES.indexOf(d.status)] }}>{d.status}</span></td>
                 <td>{d.realization || "Belum dicatat"}
                   {d.placement && <span className="event-doc-detail">Titik: {d.placement}</span>}
                   {d.reason && <span className="event-doc-detail">Catatan: {d.reason}</span>}
@@ -142,7 +176,8 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
       <Section title="Penutup & Tindak Lanjut">
         <p className="event-doc-copy">{event.closingNote || `Terima kasih kepada ${sponsor.name} atas dukungannya pada ${event.name}. Kami terbuka untuk evaluasi bersama dan pembahasan kolaborasi berikutnya.`}</p>
       </Section>
-      <footer className="event-doc-footer"><strong>{event.organizer}</strong><span>Laporan sponsor · {sponsor.name}</span></footer>
+      <footer className="event-doc-footer"><strong>{event.organizer}</strong><span>Dokumen ini disusun khusus untuk {sponsor.name}.</span></footer>
+      </div>
     </article>
   );
 }
