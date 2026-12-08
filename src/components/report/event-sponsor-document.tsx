@@ -275,10 +275,12 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
           </tr>)}</tbody>
         </table>
       </Section>}
+      <div className="event-doc-closing">
       <Section title={actions.length ? "Penutup" : "Penutup & Tindak Lanjut"}>
         <p className="event-doc-copy">{event.closingNote || `Terima kasih kepada ${sponsor.name} atas dukungannya pada ${event.name}. Kami terbuka untuk evaluasi bersama dan pembahasan kolaborasi berikutnya.`}</p>
       </Section>
       <footer className="event-doc-footer"><strong>{event.organizer}</strong><span>Dokumen ini disusun khusus untuk {sponsor.name}.</span></footer>
+      </div>
       </div>
     </article>
   );

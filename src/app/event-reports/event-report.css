@@ -386,6 +386,7 @@
   .event-doc-album-photo:only-child img { height: 160px; }
 }
 @media print {
-  .event-doc-album-photo img { height: 48mm; }
+  .event-doc-album-photo img { height: 42mm; }
   .event-doc-album-photo:only-child img { height: 62mm; }
+  .event-doc-closing .event-doc-section { break-after: avoid; }
 }

@@ -57,7 +57,7 @@ export function PhotoAlbumEditor({ title, hint, photos, onChange, onBusy }: {
     {photos.length > 0 && <ul className="event-album-editor-grid">
       {photos.map((photo, index) => <li key={photo.id} className="event-album-editor-card">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={photo.image} alt={photo.caption} loading="lazy" />
+        {isEventPhoto(photo.image) && <img src={photo.image} alt={photo.caption} loading="lazy" />}
         <div className="grid gap-2 p-3">
           <Field label="Judul foto"><Input value={photo.caption} maxLength={160} onChange={(e) => patch(photo.id, { caption: e.target.value })} /></Field>
           <Field label="Tanggal (opsional)"><Input type="date" value={photo.date ?? ""} onChange={(e) => patch(photo.id, { date: e.target.value || undefined })} /></Field>
