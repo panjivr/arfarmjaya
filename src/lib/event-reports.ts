@@ -11,6 +11,10 @@ export const DELIVERABLE_STATUSES: DeliverableStatus[] = [
 ];
 
 export const REPORT_PRESETS = [
+  // Palet resmi key visual Festival Kopi Ponorogo (#F04808 diambil dari
+  // poster resmi) — kini preset pertama sekaligus bawaan laporan baru,
+  // sesuai permintaan Panji 8 Des 2026.
+  { name: "Festival Kopi", primary: "#F04808", accent: "#D63D06" },
   { name: "Zamrud", primary: "#164E3C", accent: "#18A572" },
   { name: "Midnight", primary: "#182B50", accent: "#326EE8" },
   { name: "Terakota", primary: "#662B1E", accent: "#F17542" },
@@ -226,11 +230,17 @@ export const sponsorEventInputSchema = z.object({
  * tidak sah membuat seluruh simpan ditolak dengan pesan yang jelas.
  */
 export function buildEventRecord(
-  data: SponsorEventInput,
+  data: SponsorEventInput & { id?: string },
 ): { ok: boolean; message?: string; value?: SponsorEventInput } {
+  // Draft edit membawa `id` event (lihat toDraft di page.tsx), tapi skema
+  // masukan `.strict()` menolak kunci asing — semua simpan edit gagal
+  // dengan "Unrecognized key: id". Buang `id` sebelum validasi; pemiliknya
+  // tetap dibaca dari `data.id` oleh saveEventReport sesudah ini.
+  const { id: _eventId, ...input } = data;
+  void _eventId;
   const cleaned: SponsorEventInput = {
-    ...data,
-    sponsors: (data.sponsors ?? [])
+    ...input,
+    sponsors: (input.sponsors ?? [])
       .map((sponsor) => ({
         ...sponsor,
         deliverables: (sponsor.deliverables ?? []).filter((d) => d.promise?.trim() || d.realization?.trim() || d.reason?.trim() || d.photoUrl?.trim() || d.placement?.trim()),
@@ -240,11 +250,11 @@ export function buildEventRecord(
         followUps: sponsor.followUps?.filter((f) => f.action?.trim() || f.owner?.trim() || f.dueDate || f.note?.trim() || f.status !== "Direncanakan"),
       }))
       .filter((sponsor) => sponsor.name?.trim() || sponsor.contact?.trim() || sponsor.level?.trim() || sponsor.deliverables.length || sponsor.exposurePoints.length || sponsor.activities.length || sponsor.testimonials.length || sponsor.followUps?.length || sponsor.printEvidence?.length || sponsor.digitalEvidence?.length),
-    mediaCoverage: (data.mediaCoverage ?? []).filter((m) => m.media?.trim() || m.title?.trim() || m.url?.trim()),
-    reportDetails: data.reportDetails && {
-      ...data.reportDetails,
-      metrics: data.reportDetails.metrics.filter((m) => m.label?.trim() || m.unit?.trim() || m.target !== undefined || m.actual !== undefined || m.source?.trim()),
-      days: data.reportDetails.days.filter((d) => d.date || d.visitors !== undefined || d.programs?.trim() || d.highlight?.trim()),
+    mediaCoverage: (input.mediaCoverage ?? []).filter((m) => m.media?.trim() || m.title?.trim() || m.url?.trim()),
+    reportDetails: input.reportDetails && {
+      ...input.reportDetails,
+      metrics: input.reportDetails.metrics.filter((m) => m.label?.trim() || m.unit?.trim() || m.target !== undefined || m.actual !== undefined || m.source?.trim()),
+      days: input.reportDetails.days.filter((d) => d.date || d.visitors !== undefined || d.programs?.trim() || d.highlight?.trim()),
     },
   };
   const parsed = sponsorEventInputSchema.safeParse(cleaned);

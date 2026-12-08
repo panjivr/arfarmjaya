@@ -109,3 +109,22 @@ test("late response after unmount/logout cannot advance metadata", async () => {
   release(reply("v1"));
   assert.equal((await saving).ok, false);
 });
+test("a delete that has not reached the server survives a fresh tab (durable acknowledgement)", () => {
+  // Sesi/tab baru: tanpa metadata sessionStorage sama sekali, tapi tanda
+  // akuisisi awet (IndexedDB) menunjukkan data lokal berbeda dari snapshot
+  // terakhir yang diakui server — mis. event baru saja dihapus dan kiriman
+  // ke server belum sempat terkirim. Hapus itu edit yang sah, bukan cache
+  // usang: jangan ditimpa data server.
+  const freshTab: SyncInputs = { ...input, metaSig: undefined, metaSyncedAt: undefined, durableAckSig: "old", durableAckUpdatedAt: "v1", localSig: "new" };
+  // Server belum berubah sejak akuisisi terakhir → dorong hapus lokal.
+  assert.equal(decideSync({ ...freshTab, serverUpdatedAt: "v1" }), "push-local");
+  // Server berubah oleh admin lain → konflik yang terlihat, bukan menelan
+  // hapus diam-diam dengan mengadopsi server.
+  assert.equal(decideSync({ ...freshTab, serverUpdatedAt: "v2" }), "conflict");
+});
+test("a clean device with no durable acknowledgement still adopts the server", () => {
+  assert.equal(decideSync({ ...input, metaSig: undefined, metaSyncedAt: undefined, durableAckSig: undefined, durableAckUpdatedAt: undefined, localSig: "new" }), "adopt-server");
+});
+test("a durable acknowledgement that matches local data is not dirty", () => {
+  assert.equal(decideSync({ ...input, metaSig: undefined, metaSyncedAt: undefined, durableAckSig: "new", durableAckUpdatedAt: "v2", localSig: "new" }), "adopt-server");
+});

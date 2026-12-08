@@ -156,6 +156,11 @@ export function SyncProvider() {
     setStatus({ status: "idle", message: "Memeriksa data server…", notice: undefined, serverUpdatedAt: undefined });
     const queue = new SyncQueue(sendStateRequest, (serialized, reply) => {
       writeMeta({ syncedAt: reply.updatedAt as string, sig: sig(serialized), cacheFailed: Boolean(useStorageHealth.getState().error) });
+      // Tanda akuisisi yang sama disimpan awet di store (ikut persist ke
+      // IndexedDB) supaya tab/sesi baru tetap mengenalinya — sessionStorage
+      // saja hilang tiap tab baru dan membuat hapus yang belum terkirim
+      // disangka cache usang lalu ditimpa data server.
+      useUiStore.setState({ syncAckSig: sig(serialized), syncAckUpdatedAt: reply.updatedAt as string });
       setStatus({ serverUpdatedAt: reply.updatedAt as string });
     });
 
@@ -217,8 +222,9 @@ export function SyncProvider() {
         // Meta dibaca segar pada setiap pemuatan: di tengah sesi, tanda tangan
         // terakhir yang diakui server adalah penanda kotor yang sebenarnya.
         const freshMeta = readMeta();
+        const durable = useUiStore.getState();
         let decision = decideSync({ localStr, baseline: mode === "initial" ? baseline : localStr, hasServerData: Boolean(serverData), serverStr: serverData ? canonicalJson(serverData) : undefined, serverUpdatedAt: json.updatedAt ?? null,
-          metaSyncedAt: freshMeta.syncedAt, metaSig: freshMeta.sig, metaCacheFailed: freshMeta.cacheFailed, localPristine: isPristineSnapshot(localData, factorySnapshot()), localSig: sig(localStr) });
+          metaSyncedAt: freshMeta.syncedAt, metaSig: freshMeta.sig, metaCacheFailed: freshMeta.cacheFailed, durableAckSig: durable.syncAckSig, durableAckUpdatedAt: durable.syncAckUpdatedAt, localPristine: isPristineSnapshot(localData, factorySnapshot()), localSig: sig(localStr) });
         let recovery: { id: string; updatedAt?: string } | undefined;
         if (decision === "conflict" && serverData) {
           if (mode === "initial") {
@@ -258,6 +264,7 @@ export function SyncProvider() {
           const adopted = canonicalJson(snap());
           queue.initialize(json.revision, adopted);
           writeMeta({ syncedAt: json.updatedAt, sig: sig(adopted), cacheFailed: Boolean(useStorageHealth.getState().error) });
+          useUiStore.setState({ syncAckSig: sig(adopted), syncAckUpdatedAt: json.updatedAt });
           ready = true;
           if (recovery) {
             useUiStore.getState().audit("Pemulihan otomatis", "Sinkronisasi", `Data perangkat berbeda dengan server; salinan perangkat disimpan di server (${recovery.id}) dan data server dimuat.`);
