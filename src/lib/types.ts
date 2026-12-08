@@ -558,3 +558,119 @@ export type WeeklyReport = {
   createdAt: string;
   updatedAt: string;
 };
+
+/* ── Laporan Event untuk Sponsor (laporan pasca-acara per sponsor) ─────── */
+
+/**
+ * Status realisasi satu janji sponsor. Lima pilihan tetap dari audit laporan
+ * sponsor — jangan pakai kata mengambang di luar daftar ini. Nominal uang
+ * sponsor SENGAJA tidak disimpan di modul ini: laporan sponsor adalah bukti
+ * eksposur & realisasi janji, bukan laporan keuangan.
+ */
+export type DeliverableStatus =
+  | "Terpenuhi"
+  | "Terpenuhi lebih"
+  | "Sebagian"
+  | "Tersedia-tidak dipakai"
+  | "Tidak terpenuhi";
+
+/** Satu baris janji di kesepakatan sponsor vs realisasinya di acara. */
+export type EventDeliverable = {
+  id: string;
+  promise: string; // janji di kesepakatan, mis. "Logo di backdrop panggung"
+  status: DeliverableStatus;
+  realization?: string; // yang benar-benar terjadi
+  reason?: string; // alasan + pengganti, wajib bermakna bila tidak terpenuhi
+  photoUrl?: string; // tautan foto bukti di lokasi (bukan berkas desain)
+  placement?: string; // titik penempatan, mis. "Backdrop panggung utama"
+};
+
+/** Satu titik penempatan logo sponsor beserta bukti fotonya. */
+export type EventExposurePoint = {
+  id: string;
+  point: string; // mis. "Gerbang masuk", "Kaos panitia", "Kupon undian"
+  note?: string;
+  photoUrl?: string; // tautan foto logo di lokasi acara
+};
+
+/** Aktivitas/aktivasi sponsor di lokasi acara (booth, sampling, dsb.). */
+export type EventSponsorActivity = {
+  id: string;
+  activity: string; // mis. "Booth sponsor", "Pembagian sampel produk"
+  detail?: string; // jam buka, jumlah pengunjung booth, sampel/kupon terbagi, leads
+};
+
+/** Kutipan kesan tentang acara/sponsor dari pengunjung, peserta, atau sponsor. */
+export type EventTestimonial = {
+  id: string;
+  name: string;
+  role?: string; // mis. "Pengunjung", "Peserta lomba", "Perwakilan sponsor"
+  quote: string;
+};
+
+/** Satu sponsor pada satu event, lengkap dengan janji & buktinya. */
+export type EventSponsor = {
+  id: string;
+  name: string;
+  level?: string; // level/paket sponsor, mis. "Sponsor Utama" (tanpa nominal)
+  contact?: string; // nama kontak / PIC sponsor
+  deliverables: EventDeliverable[];
+  exposurePoints: EventExposurePoint[];
+  activities: EventSponsorActivity[];
+  testimonials: EventTestimonial[];
+};
+
+/** Satu liputan media atas event (berita online, radio, dsb.). */
+export type EventMediaCoverage = {
+  id: string;
+  media: string; // nama media
+  title?: string; // judul liputan
+  url?: string; // tautan liputan / clipping
+};
+
+/**
+ * Satu event beserta seluruh bahan laporan sponsornya. Metrik media sosial
+ * disimpan per event (satu akun acara), realisasi janji per sponsor.
+ */
+export type SponsorEvent = {
+  id: string;
+  name: string;
+  startDate: string; // yyyy-mm-dd
+  endDate: string; // yyyy-mm-dd
+  location: string;
+  organizer: string; // penyelenggara, mis. nama EO/panitia
+  summary?: string; // ringkasan/deskripsi acara & rangkaian program
+  visitorCount?: number; // jumlah pengunjung (0/kosong = belum dicatat)
+  audienceNote?: string; // profil audiens: umur, asal, karakter pengunjung
+  followersBefore?: number; // pengikut akun acara sebelum event
+  followersAfter?: number; // pengikut akun acara sesudah event
+  reach?: number; // jangkauan konten selama periode event
+  engagement?: number; // total interaksi (suka/komentar/bagikan)
+  socialNote?: string; // keterangan akun/platform sumber angka
+  mediaCoverage: EventMediaCoverage[];
+  closingNote?: string; // penutup: kekurangan & ganti, terima kasih, ajakan berikutnya
+  sponsors: EventSponsor[];
+  actor: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+/** Data yang dikirim saat membuat atau memperbarui event sponsor. */
+export type SponsorEventInput = {
+  name: string;
+  startDate: string;
+  endDate: string;
+  location: string;
+  organizer: string;
+  summary?: string;
+  visitorCount?: number;
+  audienceNote?: string;
+  followersBefore?: number;
+  followersAfter?: number;
+  reach?: number;
+  engagement?: number;
+  socialNote?: string;
+  mediaCoverage: EventMediaCoverage[];
+  closingNote?: string;
+  sponsors: EventSponsor[];
+};

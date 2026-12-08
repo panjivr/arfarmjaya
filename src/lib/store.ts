@@ -9,6 +9,7 @@ import { cleanLetterLines, letterTotal, resolveLetterChrome, suggestLetterNumber
 import { invoiceInputError, invoiceTotals, suggestInvoiceNumber } from "@/lib/invoices";
 import { snapshotInvoiceSeller } from "@/lib/invoice-design";
 import { WORKSPACE_KEYS, parseWorkspace } from "@/lib/workspace-data";
+import { buildEventRecord } from "@/lib/event-reports";
 import type { Product } from "@/lib/data";
 import { realStockProducts } from "@/lib/stock-products";
 import type {
@@ -34,6 +35,8 @@ import type {
   ReportProfile,
   Role,
   SessionUser,
+  SponsorEvent,
+  SponsorEventInput,
   StockMovement,
   Store,
   Supplier,
@@ -230,6 +233,7 @@ type State = {
   letters: OfficialLetter[];
   reportProfiles: ReportProfile[];
   weeklyReports: WeeklyReport[];
+  eventReports: SponsorEvent[];
   auditLog: AuditEntry[];
   readNotifications: string[];
   loginNoticeSeen: boolean;
@@ -324,6 +328,11 @@ type Actions = {
   duplicateWeeklyReport: (id: string) => { ok: boolean; report?: WeeklyReport };
   deleteWeeklyReport: (id: string) => void;
 
+  // laporan event untuk sponsor
+  saveEventReport: (data: SponsorEventInput & { id?: string }) => { ok: boolean; message?: string; event?: SponsorEvent };
+  duplicateEventReport: (id: string) => { ok: boolean; event?: SponsorEvent };
+  deleteEventReport: (id: string) => void;
+
   // cadangan data (backup) & pemulihan (restore)
   exportBackup: () => string;
   importBackup: (json: string) => { ok: boolean; message?: string };
@@ -372,6 +381,7 @@ function buildInitial(): State {
     letters: [],
     reportProfiles: seedReportProfiles,
     weeklyReports: [],
+    eventReports: [],
     auditLog: [],
     readNotifications: [],
     loginNoticeSeen: false,
@@ -799,6 +809,55 @@ export const useUiStore = create<State & Actions>()(
         get().audit("Hapus", "Laporan Mingguan", report?.number ?? id);
       },
 
+      saveEventReport: (data) => {
+        const built = buildEventRecord(data);
+        if (!built.ok || !built.value) return { ok: false, message: built.message ?? "Data event tidak valid." };
+        const value = built.value;
+        const existing = data.id ? get().eventReports.find((e) => e.id === data.id) : undefined;
+        const event: SponsorEvent = {
+          ...value,
+          id: existing?.id ?? uid(),
+          actor: existing?.actor ?? get().user?.name ?? "Pengguna",
+          createdAt: existing?.createdAt ?? now(),
+          updatedAt: now(),
+        };
+        set((s) => ({
+          eventReports: existing
+            ? s.eventReports.map((e) => (e.id === event.id ? event : e))
+            : [event, ...s.eventReports],
+        }));
+        get().audit(existing ? "Ubah" : "Buat", "Laporan Event", `${event.name} · ${event.sponsors.length} sponsor`);
+        return { ok: true, event };
+      },
+      duplicateEventReport: (id) => {
+        const source = get().eventReports.find((e) => e.id === id);
+        if (!source) return { ok: false };
+        const copy: SponsorEvent = {
+          ...source,
+          id: uid(),
+          name: `${source.name} (salinan)`,
+          sponsors: source.sponsors.map((sponsor) => ({
+            ...sponsor,
+            id: uid(),
+            deliverables: sponsor.deliverables.map((d) => ({ ...d, id: uid() })),
+            exposurePoints: sponsor.exposurePoints.map((p) => ({ ...p, id: uid() })),
+            activities: sponsor.activities.map((a) => ({ ...a, id: uid() })),
+            testimonials: sponsor.testimonials.map((t) => ({ ...t, id: uid() })),
+          })),
+          mediaCoverage: source.mediaCoverage.map((m) => ({ ...m, id: uid() })),
+          createdAt: now(),
+          updatedAt: now(),
+        };
+        set((s) => ({ eventReports: [copy, ...s.eventReports] }));
+        get().audit("Duplikat", "Laporan Event", `${source.name} → ${copy.name}`);
+        return { ok: true, event: copy };
+      },
+      deleteEventReport: (id) => {
+        const event = get().eventReports.find((e) => e.id === id);
+        set((s) => ({ eventReports: s.eventReports.filter((e) => e.id !== id) }));
+        get().audit("Hapus", "Laporan Event", event?.name ?? id);
+      },
+
       // ── backup & restore ────────────────────────────────────────────────
       exportBackup: () => {
         const s = get();
@@ -877,6 +936,7 @@ export const useUiStore = create<State & Actions>()(
         letters: s.letters,
         reportProfiles: s.reportProfiles,
         weeklyReports: s.weeklyReports,
+        eventReports: s.eventReports,
         auditLog: s.auditLog,
         readNotifications: s.readNotifications,
         loginNoticeSeen: s.loginNoticeSeen,
