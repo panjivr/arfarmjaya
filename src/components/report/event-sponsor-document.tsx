@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties, type ReactNode } from "react";
 import type { EventReportTheme, EventSponsor, SponsorEvent } from "@/lib/types";
-import { DELIVERABLE_STATUSES, deliverableSummary, isReportImage, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
+import { DELIVERABLE_STATUSES, attainment, deliverableSummary, isReportImage, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
 import { formatLongDate } from "@/lib/letters";
 import { numberFmt } from "@/lib/utils";
 
@@ -41,6 +41,8 @@ function Proof({ url, caption, number }: { url: string; caption: string; number:
 const STATUS_TONES = ["#15785c", "#116398", "#b45309", "#58667b", "#b52b44"] as const;
 
 const fmt = (value?: number) => value === undefined ? "—" : numberFmt.format(value);
+const metricFmt = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
+const metricValue = (value?: number, unit?: string) => value === undefined ? "—" : `${metricFmt.format(value)}${unit ? ` ${unit}` : ""}`;
 const empty = (label: string) => <p className="event-doc-muted">{label}</p>;
 
 /** Shared by the on-screen preview and the A4 print portal. Only the selected sponsor is rendered. */
@@ -57,6 +59,11 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
   const eventLogo = isReportImage(t.eventLogo, "eventLogo") ? t.eventLogo : undefined;
   const documentLabel = t.documentLabel?.trim() || "Laporan Realisasi Kemitraan";
   const followUp = sum.counts["Sebagian"] + sum.counts["Tidak terpenuhi"];
+  const details = event.reportDetails;
+  const metrics = details?.metrics ?? [];
+  const days = [...(details?.days ?? [])].sort((a, b) => a.date.localeCompare(b.date));
+  const actions = sponsor.followUps ?? [];
+  const openActions = actions.filter((action) => action.status !== "Selesai").length;
   const vars = { "--event-primary": t.primary, "--event-accent": t.accent, "--event-cover-ink": reportInk(t.primary), "--event-accent-ink": reportInk(t.accent) } as CSSProperties;
   return (
     <article className={`report-doc event-doc event-doc--${t.layout}`} style={vars}>
@@ -124,6 +131,43 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
         </dl>
       </Section>
 
+      {(details?.objective || details?.outcome) && <Section title="Tujuan & Evaluasi Event">
+        <div className="event-doc-narrative">
+          {details.objective && <div><h3>Tujuan</h3><p className="event-doc-copy">{details.objective}</p></div>}
+          {details.outcome && <div><h3>Hasil utama</h3><p className="event-doc-copy">{details.outcome}</p></div>}
+        </div>
+      </Section>}
+
+      {(metrics.length > 0 || details?.methodology) && <Section title="Target vs Realisasi Event">
+        {metrics.length > 0 && (
+          <table className="event-doc-table event-doc-kpi">
+            <thead><tr><th scope="col">Indikator / sumber</th><th scope="col">Target</th><th scope="col">Realisasi</th><th scope="col">Capaian</th></tr></thead>
+            <tbody>{metrics.map((item) => {
+              const ratio = attainment(item.target, item.actual);
+              return <tr key={item.id}>
+                <td><strong>{item.label}</strong>{item.source && <span className="event-doc-detail">Sumber: {item.source}</span>}</td>
+                <td>{metricValue(item.target, item.unit)}</td><td>{metricValue(item.actual, item.unit)}</td>
+                <td>{ratio === undefined ? "—" : <strong>{metricFmt.format(ratio)}%</strong>}</td>
+              </tr>;
+            })}</tbody>
+          </table>
+        )}
+        {details?.methodology && <p className="event-doc-method"><strong>Cara ukur & batasan data</strong><span>{details.methodology}</span></p>}
+      </Section>}
+
+      {days.length > 0 && <Section title="Rekap per Hari">
+        <div className="event-doc-timeline">
+          {days.map((day) => <div className="event-doc-day" key={day.id}>
+            <div><h3>{formatLongDate(day.date)}</h3>
+              {day.visitors !== undefined && <p>{fmt(day.visitors)} pengunjung tercatat</p>}</div>
+            {(day.programs || day.highlight) && <div>
+              {day.programs && <p className="event-doc-copy"><strong>Program: </strong>{day.programs}</p>}
+              {day.highlight && <p className="event-doc-copy"><strong>Sorotan: </strong>{day.highlight}</p>}
+            </div>}
+          </div>)}
+        </div>
+      </Section>}
+
       {(event.visitorCount !== undefined || event.audienceNote || !t.hideEmpty) && (
         <Section title="Profil Audiens">
           <dl className="event-doc-facts"><Fact label="Jumlah pengunjung" value={event.visitorCount === undefined ? "Belum dicatat" : `${fmt(event.visitorCount)} orang`} /></dl>
@@ -190,7 +234,18 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
       {(sponsor.testimonials.length > 0 || !t.hideEmpty) && <Section title="Testimoni">
         {sponsor.testimonials.length ? sponsor.testimonials.map((item) => <blockquote key={item.id}><p>“{item.quote}”</p><cite>{item.name}{item.role ? ` · ${item.role}` : ""}</cite></blockquote>) : empty("Belum ada testimoni yang dicatat.")}
       </Section>}
-      <Section title="Penutup & Tindak Lanjut">
+      {actions.length > 0 && <Section title="Tindak Lanjut Sponsor">
+        <p className="event-doc-method"><strong>{openActions} belum selesai</strong><span>{actions.length - openActions} dari {actions.length} tindakan sudah selesai.</span></p>
+        <table className="event-doc-table event-doc-actions">
+          <thead><tr><th scope="col">Tindakan</th><th scope="col">PIC / tenggat</th><th scope="col">Status</th></tr></thead>
+          <tbody>{actions.map((action) => <tr key={action.id}>
+            <td><strong>{action.action}</strong>{action.note && <span className="event-doc-detail">{action.note}</span>}</td>
+            <td>{action.owner || "—"}{action.dueDate && <span className="event-doc-detail">{formatLongDate(action.dueDate)}</span>}</td>
+            <td>{action.status}</td>
+          </tr>)}</tbody>
+        </table>
+      </Section>}
+      <Section title={actions.length ? "Penutup" : "Penutup & Tindak Lanjut"}>
         <p className="event-doc-copy">{event.closingNote || `Terima kasih kepada ${sponsor.name} atas dukungannya pada ${event.name}. Kami terbuka untuk evaluasi bersama dan pembahasan kolaborasi berikutnya.`}</p>
       </Section>
       <footer className="event-doc-footer"><strong>{event.organizer}</strong><span>Dokumen ini disusun khusus untuk {sponsor.name}.</span></footer>

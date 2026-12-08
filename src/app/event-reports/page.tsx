@@ -40,6 +40,7 @@ import type {
   SponsorEventInput,
 } from "@/lib/types";
 
+import { ReportDetailsEditor, SponsorFollowUpEditor } from "./report-details-editor";
 import "./event-report.css";
 
 const uid = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2));
@@ -101,12 +102,14 @@ function toDraft(event: SponsorEvent): Draft {
     mediaCoverage: event.mediaCoverage.map((m) => ({ ...m })),
     closingNote: event.closingNote ?? "",
     reportTheme: event.reportTheme,
+    reportDetails: event.reportDetails,
     sponsors: event.sponsors.map((s) => ({
       ...s,
       deliverables: s.deliverables.map((d) => ({ ...d })),
       exposurePoints: s.exposurePoints.map((p) => ({ ...p })),
       activities: s.activities.map((a) => ({ ...a })),
       testimonials: s.testimonials.map((t) => ({ ...t })),
+      followUps: s.followUps?.map((f) => ({ ...f })),
     })),
   };
 }
@@ -409,7 +412,7 @@ function EventEditor({
   onBack: () => void;
   onSave: () => void;
 }) {
-  const steps = ["Info event", "Audiens & media", "Sponsor", "Penutup"] as const;
+  const steps = ["Info event", "Audiens & media", "Kinerja event", "Sponsor", "Penutup"] as const;
   const [step, setStep] = useState(0);
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
 
@@ -432,7 +435,7 @@ function EventEditor({
       </div>
 
       <PageHeader eyebrow="Editor laporan" title={draft.name || "Event Baru"} description="Isi profil, metrik, dan bukti sponsor secara bertahap. Semua bagian tetap bisa diubah sebelum disimpan." />
-      <nav className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Bagian editor">
+      <nav className="mb-4 grid grid-cols-2 gap-2 md:grid-cols-5" aria-label="Bagian editor">
         {steps.map((label, i) => <Button key={label} variant={step === i ? "primary" : "secondary"} aria-current={step === i ? "step" : undefined}
           onClick={() => setStep(i)} className="justify-start"><span>{i + 1}.</span> {label}</Button>)}
       </nav>
@@ -506,7 +509,12 @@ function EventEditor({
         </div>
       </Section>
 
-      <Section hidden={step !== 2} title="3 · Sponsor & Janjinya" hint="Satu laporan dicetak per sponsor. Setiap janji di kesepakatan wajib punya satu baris — jangan ada yang disembunyikan.">
+      <Section hidden={step !== 2} title="3 · Kinerja & Evaluasi Event" hint="Opsional. Rincian ini memperkaya PDF tanpa mengubah laporan lama.">
+        <ReportDetailsEditor value={draft.reportDetails} start={draft.startDate} end={draft.endDate}
+          onChange={(reportDetails) => set({ reportDetails })} />
+      </Section>
+
+      <Section hidden={step !== 3} title="4 · Sponsor & Janjinya" hint="Satu laporan dicetak per sponsor. Setiap janji di kesepakatan wajib punya satu baris — jangan ada yang disembunyikan.">
         {draft.sponsors.map((sponsor, index) => (
           <SponsorEditor
             key={sponsor.id}
@@ -522,7 +530,7 @@ function EventEditor({
         </Button>
       </Section>
 
-      <Section hidden={step !== 3} title="4 · Penutup Laporan" hint="Kekurangan & gantinya, terima kasih, dan ajakan untuk edisi berikutnya. Kosongkan untuk memakai teks penutup baku.">
+      <Section hidden={step !== 4} title="5 · Penutup Laporan" hint="Kekurangan & gantinya, terima kasih, dan ajakan untuk edisi berikutnya. Kosongkan untuk memakai teks penutup baku.">
         <Textarea rows={4} value={draft.closingNote ?? ""} onChange={(e) => set({ closingNote: e.target.value })} />
       </Section>
 
@@ -645,6 +653,7 @@ function SponsorEditor({
       <Button variant="secondary" onClick={() => onChange({ testimonials: [...sponsor.testimonials, emptyTestimonial()] })}>
         <Plus className="h-4 w-4" /> Tambah Testimoni
       </Button>
+      <SponsorFollowUpEditor value={sponsor.followUps} onChange={(followUps) => onChange({ followUps })} />
     </div>
   );
 }
