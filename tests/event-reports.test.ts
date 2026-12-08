@@ -45,3 +45,14 @@ test("edits existing event and saves a theme without duplicating it", () => {
   assert.equal(records[0].location, "Lapangan");
   assert.deepEqual(records[0].reportTheme, DEFAULT_REPORT_THEME);
 });
+
+test("report branding preserves bounded raster assets and rejects remote or SVG input", () => {
+  const theme = {
+    ...DEFAULT_REPORT_THEME, documentLabel: "Laporan Kemitraan", coverFit: "contain" as const,
+    coverImage: "data:image/jpeg;base64,AAAA", eventLogo: "data:image/png;base64,AAAA",
+  };
+  assert.deepEqual(buildEventRecord({ ...event, reportTheme: theme }).value?.reportTheme, theme);
+  assert.equal(buildEventRecord({ ...event, reportTheme: { ...theme, coverImage: "https://example.test/photo" } }).ok, false);
+  assert.equal(buildEventRecord({ ...event, reportTheme: { ...theme, eventLogo: "data:image/svg+xml;base64,AAAA" } }).ok, false);
+  assert.equal(buildEventRecord({ ...event, reportTheme: { ...theme, eventLogo: "data:image/png;base64," + "A".repeat(38000) } }).ok, false);
+});
