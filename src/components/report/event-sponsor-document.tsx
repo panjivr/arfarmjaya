@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, type CSSProperties, type ReactNode } from "react";
-import type { EventReportTheme, EventSponsor, SponsorEvent } from "@/lib/types";
-import { DELIVERABLE_STATUSES, attainment, deliverableSummary, isReportImage, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
+import type { EventReportPhoto, EventReportTheme, EventSponsor, SponsorEvent } from "@/lib/types";
+import { DELIVERABLE_STATUSES, attainment, deliverableSummary, isEventPhoto, isReportImage, photoSource, reportInk, reportLink, resolveReportTheme } from "@/lib/event-reports";
 import { formatLongDate } from "@/lib/letters";
 import { numberFmt } from "@/lib/utils";
 
@@ -36,6 +36,34 @@ function Proof({ url, caption, number }: { url: string; caption: string; number:
       <figcaption><span className="event-proof-number">B{String(number).padStart(2, "0")}</span><div><strong>{caption}</strong><br /><EvidenceLink url={href}>{failed === href ? "Foto tidak tampil · buka tautan sumber" : "Buka tautan sumber"}</EvidenceLink></div></figcaption>
     </figure>
   );
+}
+
+function PhotoAlbum({ title, code, photos }: { title: string; code: string; photos?: EventReportPhoto[] }) {
+  const items = (photos ?? []).filter((photo) => isEventPhoto(photo.image));
+  if (!items.length) return null;
+  const rows = Array.from({ length: Math.ceil(items.length / 2) }, (_, index) => items.slice(index * 2, index * 2 + 2));
+  return <Section title={title}>
+    <div className="event-doc-album">
+      {rows.map((row, rowIndex) => (
+        <div className="event-doc-album-row" key={row[0].id}>
+          {row.map((photo, index) => {
+            const href = photoSource(photo.source);
+            return <figure className="event-doc-album-photo" key={photo.id}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.image} alt={photo.caption} />
+              <figcaption>
+                <span className="event-proof-number">{code}{String(rowIndex * 2 + index + 1).padStart(2, "0")}</span>
+                <div><strong>{photo.caption}</strong>
+                  {photo.date && <span className="event-doc-detail">{formatLongDate(photo.date)}</span>}
+                  {href && <a className="event-doc-detail" href={href} target="_blank" rel="noopener noreferrer">Buka sumber asli</a>}
+                </div>
+              </figcaption>
+            </figure>;
+          })}
+        </div>
+      ))}
+    </div>
+  </Section>;
 }
 
 const STATUS_TONES = ["#15785c", "#116398", "#b45309", "#58667b", "#b52b44"] as const;
@@ -171,6 +199,8 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
         </Section>
       )}
 
+      <PhotoAlbum title="Dokumentasi Kegiatan" code="K" photos={event.activityPhotos} />
+
       <div className="event-doc-divider"><span>Bagian kemitraan</span><strong>Hasil untuk {sponsor.name}</strong></div>
       <Section title="Realisasi Komitmen Sponsor">
         {sum.total ? <>
@@ -209,6 +239,9 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
         </Section>
       )}
 
+      <PhotoAlbum title="Bukti Cetak & Fisik Sponsor" code="C" photos={sponsor.printEvidence} />
+      <PhotoAlbum title="Bukti Digital Sponsor" code="D" photos={sponsor.digitalEvidence} />
+
       {(social || event.mediaCoverage.length > 0 || !t.hideEmpty) && (
         <Section title="Media & Performa Digital">
           {social ? <>
@@ -242,10 +275,12 @@ export function EventSponsorDocument({ event, sponsor, theme }: { event: Sponsor
           </tr>)}</tbody>
         </table>
       </Section>}
+      <div className="event-doc-closing">
       <Section title={actions.length ? "Penutup" : "Penutup & Tindak Lanjut"}>
         <p className="event-doc-copy">{event.closingNote || `Terima kasih kepada ${sponsor.name} atas dukungannya pada ${event.name}. Kami terbuka untuk evaluasi bersama dan pembahasan kolaborasi berikutnya.`}</p>
       </Section>
       <footer className="event-doc-footer"><strong>{event.organizer}</strong><span>Dokumen ini disusun khusus untuk {sponsor.name}.</span></footer>
+      </div>
       </div>
     </article>
   );

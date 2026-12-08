@@ -642,6 +642,15 @@ export type EventSponsorFollowUp = {
   note?: string;
 };
 
+/** Foto yang diunggah untuk dokumentasi kegiatan atau bukti sponsor. */
+export type EventReportPhoto = {
+  id: string;
+  image: string;
+  caption: string;
+  date?: string;
+  source?: string;
+};
+
 /** Satu sponsor pada satu event, lengkap dengan janji & buktinya. */
 export type EventSponsor = {
   id: string;
@@ -653,6 +662,8 @@ export type EventSponsor = {
   activities: EventSponsorActivity[];
   testimonials: EventTestimonial[];
   followUps?: EventSponsorFollowUp[];
+  printEvidence?: EventReportPhoto[];
+  digitalEvidence?: EventReportPhoto[];
 };
 
 /** Satu liputan media atas event (berita online, radio, dsb.). */
@@ -687,6 +698,7 @@ export type SponsorEvent = {
   sponsors: EventSponsor[];
   reportTheme?: EventReportTheme;
   reportDetails?: EventReportDetails;
+  activityPhotos?: EventReportPhoto[];
   actor: string;
   createdAt: string;
   updatedAt: string;
@@ -724,4 +736,5 @@ export type SponsorEventInput = {
   sponsors: EventSponsor[];
   reportTheme?: EventReportTheme;
   reportDetails?: EventReportDetails;
+  activityPhotos?: EventReportPhoto[];
 };

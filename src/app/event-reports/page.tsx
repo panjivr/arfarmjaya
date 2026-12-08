@@ -43,6 +43,7 @@ import type {
   SponsorEventInput,
 } from "@/lib/types";
 
+import { PhotoAlbumEditor } from "./photo-album-editor";
 import { ReportDetailsEditor, SponsorFollowUpEditor } from "./report-details-editor";
 import "./event-report.css";
 
@@ -106,6 +107,7 @@ function toDraft(event: SponsorEvent): Draft {
     closingNote: event.closingNote ?? "",
     reportTheme: event.reportTheme,
     reportDetails: event.reportDetails,
+    activityPhotos: event.activityPhotos,
     sponsors: event.sponsors.map((s) => ({
       ...s,
       deliverables: s.deliverables.map((d) => ({ ...d })),
@@ -429,6 +431,7 @@ function EventEditor({
 }) {
   const steps = ["Info event", "Audiens & media", "Kinerja event", "Sponsor", "Penutup"] as const;
   const [step, setStep] = useState(0);
+  const [photoBusy, setPhotoBusy] = useState(false);
   const set = (patch: Partial<Draft>) => onChange({ ...draft, ...patch });
 
   const setSponsor = (id: string, patch: Partial<EventSponsor>) =>
@@ -441,16 +444,18 @@ function EventEditor({
   return (
     <>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <Button variant="ghost" onClick={onBack}>
+        <Button variant="ghost" disabled={photoBusy} onClick={onBack}>
           <ArrowLeft className="h-4 w-4" /> Kembali ke daftar
         </Button>
-        <Button onClick={onSave}>
+        <Button disabled={photoBusy} onClick={onSave}>
           <Save className="h-4 w-4" /> {draft.id ? "Simpan Perubahan" : "Simpan Event"}
         </Button>
       </div>
 
       <PageHeader eyebrow="Editor laporan" title={draft.name || "Event Baru"} description="Isi profil, metrik, dan bukti sponsor secara bertahap. Semua bagian tetap bisa diubah sebelum disimpan." />
       <p className="event-editor-progress">Langkah {step + 1} dari {steps.length}</p>
+      {photoBusy && <p role="status" className="mb-3 text-sm font-semibold text-primary">Sedang menyiapkan foto…</p>}
+      <fieldset disabled={photoBusy} className="min-w-0">
       <nav className="event-editor-steps" aria-label="Bagian editor">
         {steps.map((label, i) => <Button key={label} variant="secondary" aria-current={step === i ? "step" : undefined}
           onClick={() => setStep(i)} className="event-editor-step"><span>{i + 1}</span> {label}</Button>)}
@@ -480,6 +485,9 @@ function EventEditor({
             </Field>
           </div>
         </div>
+        <div className="mt-5"><PhotoAlbumEditor title="Dokumentasi kegiatan"
+          hint="Untuk foto umum seperti pembukaan, suasana pengunjung, dan kegiatan utama. Foto di sini masuk ke laporan semua sponsor."
+          photos={draft.activityPhotos ?? []} onChange={(activityPhotos) => set({ activityPhotos })} onBusy={setPhotoBusy} /></div>
       </Section>
 
       <Section hidden={step !== 1} title="2 · Pengunjung, Media Sosial & Liputan" hint="Angka media sosial wajib dari tangkapan layar/export resmi platform — bukan perkiraan.">
@@ -537,6 +545,7 @@ function EventEditor({
             sponsor={sponsor}
             index={index}
             canRemove={draft.sponsors.length > 1}
+            onPhotoBusy={setPhotoBusy}
             onChange={(patch) => setSponsor(sponsor.id, patch)}
             onRemove={() => removeSponsor(sponsor.id)}
           />
@@ -555,6 +564,7 @@ function EventEditor({
         {step < steps.length - 1 ? <Button onClick={() => setStep(step + 1)}>Lanjut: {steps[step + 1]}</Button>
           : <Button onClick={onSave}><Save className="h-4 w-4" /> {draft.id ? "Simpan Perubahan" : "Simpan Event"}</Button>}
       </div>
+      </fieldset>
     </>
   );
 }
@@ -565,12 +575,14 @@ function SponsorEditor({
   canRemove,
   onChange,
   onRemove,
+  onPhotoBusy,
 }: {
   sponsor: EventSponsor;
   index: number;
   canRemove: boolean;
   onChange: (patch: Partial<EventSponsor>) => void;
   onRemove: () => void;
+  onPhotoBusy: (value: boolean) => void;
 }) {
   const setDeliverable = (id: string, patch: Partial<EventDeliverable>) =>
     onChange({ deliverables: sponsor.deliverables.map((d) => (d.id === id ? { ...d, ...patch } : d)) });
@@ -669,6 +681,14 @@ function SponsorEditor({
       <Button variant="secondary" onClick={() => onChange({ testimonials: [...sponsor.testimonials, emptyTestimonial()] })}>
         <Plus className="h-4 w-4" /> Tambah Testimoni
       </Button>
+      <div className="my-5 grid gap-4">
+        <PhotoAlbumEditor title="Bukti cetak / fisik"
+          hint="Khusus sponsor ini. Misalnya foto logo di spanduk, backdrop, poster cetak, booth, atau merchandise."
+          photos={sponsor.printEvidence ?? []} onChange={(printEvidence) => onChange({ printEvidence })} onBusy={onPhotoBusy} />
+        <PhotoAlbumEditor title="Bukti digital"
+          hint="Khusus sponsor ini. Misalnya tangkapan layar unggahan, Story, videotron, atau insight. Tautkan unggahan aslinya jika tersedia."
+          photos={sponsor.digitalEvidence ?? []} onChange={(digitalEvidence) => onChange({ digitalEvidence })} onBusy={onPhotoBusy} />
+      </div>
       <SponsorFollowUpEditor value={sponsor.followUps} onChange={(followUps) => onChange({ followUps })} />
     </div>
   );

@@ -87,3 +87,34 @@ test("follow-ups stay with the selected sponsor and nested IDs are renewed on du
   assert.equal(copy.event.sponsors[0].followUps?.[0].owner, "Media");
   assert.deepEqual(copy.event.sponsors[1].followUps, []);
 });
+
+test("event albums and sponsor proof survive edit and duplicate with separate identifiers", () => {
+  const photo = { id: "p01", image: "data:image/jpeg;base64,AAAA", caption: "Foto panggung", date: "2026-12-11", source: "https://example.test/rekap" };
+  const sponsor = { id: "s01", name: "Mitra", deliverables: [], exposurePoints: [], activities: [], testimonials: [], printEvidence: [photo], digitalEvidence: [{ ...photo, id: "d01", caption: "Unggahan mitra" }] };
+  const value = { ...event, activityPhotos: [photo], sponsors: [sponsor] };
+  const saved = useUiStore.getState().saveEventReport(value);
+  assert.ok(saved.ok && saved.event);
+  const edit = useUiStore.getState().saveEventReport({ ...value, id: saved.event.id, reportTheme: DEFAULT_REPORT_THEME });
+  assert.deepEqual(edit.event?.activityPhotos, [photo]);
+  assert.deepEqual(edit.event?.sponsors[0].digitalEvidence, sponsor.digitalEvidence);
+  const copy = useUiStore.getState().duplicateEventReport(saved.event.id);
+  assert.notEqual(copy.event?.activityPhotos?.[0].id, photo.id);
+  assert.notEqual(copy.event?.sponsors[0].printEvidence?.[0].id, photo.id);
+  assert.equal(copy.event?.sponsors[0].digitalEvidence?.[0].caption, "Unggahan mitra");
+});
+
+test("photo validation rejects non-raster payloads, unsafe source URLs, and album overflows", () => {
+  const photo = { id: "p01", image: "data:image/jpeg;base64,AAAA", caption: "Cetak poster" };
+  assert.ok(buildEventRecord({ ...event, activityPhotos: [photo] }).ok);
+  for (const image of ["https://example.test/img.jpg", "data:image/svg+xml;base64,AAAA", "data:image/jpeg;base64," + "A".repeat(150000)]) {
+    assert.equal(buildEventRecord({ ...event, activityPhotos: [{ ...photo, image }] }).ok, false);
+  }
+  for (const source of ["javascript:alert(1)", "http://example.test", "https://user:pass@example.test"]) {
+    assert.equal(buildEventRecord({ ...event, activityPhotos: [{ ...photo, source }] }).ok, false);
+  }
+  assert.equal(buildEventRecord({ ...event, activityPhotos: Array.from({ length: 13 }, (_, i) => ({ ...photo, id: String(i) })) }).ok, false);
+  const large = { ...photo, image: "data:image/jpeg;base64," + "A".repeat(149976) };
+  const album = Array.from({ length: 12 }, (_, i) => ({ ...large, id: String(i) }));
+  const sponsor = { id: "s", name: "Mitra", deliverables: [], exposurePoints: [], activities: [], testimonials: [], printEvidence: album, digitalEvidence: album };
+  assert.equal(buildEventRecord({ ...event, activityPhotos: album, sponsors: [sponsor] }).ok, false);
+});

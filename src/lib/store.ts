@@ -845,7 +845,10 @@ export const useUiStore = create<State & Actions>()(
             activities: sponsor.activities.map((a) => ({ ...a, id: uid() })),
             testimonials: sponsor.testimonials.map((t) => ({ ...t, id: uid() })),
             followUps: sponsor.followUps?.map((f) => ({ ...f, id: uid() })),
+            printEvidence: sponsor.printEvidence?.map((photo) => ({ ...photo, id: uid() })),
+            digitalEvidence: sponsor.digitalEvidence?.map((photo) => ({ ...photo, id: uid() })),
           })),
+          activityPhotos: source.activityPhotos?.map((photo) => ({ ...photo, id: uid() })),
           mediaCoverage: source.mediaCoverage.map((m) => ({ ...m, id: uid() })),
           reportDetails: source.reportDetails && {
             ...source.reportDetails,
