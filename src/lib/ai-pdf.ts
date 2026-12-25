@@ -1,4 +1,4 @@
-import { deflateSync } from "node:zlib";
+import { inflateSync, deflateSync } from "node:zlib";
 
 // ── Penulis PDF minimal (tanpa dependensi) ──────────────────────────────────
 // PDF 1.4 dengan font inti Helvetica/Helvetica-Bold dan stream terkompresi
@@ -94,7 +94,6 @@ export function decodeDataUrlImage(dataUrl: string | undefined): PdfImage | null
     off += 12 + len;
   }
   if (!width || bitDepth !== 8 || interlace !== 0 || ![0, 2, 6].includes(colorType)) return null;
-  const { inflateSync, deflateSync } = require("node:zlib") as typeof import("node:zlib");
   let raw: Buffer;
   try { raw = inflateSync(Buffer.concat(idat)); } catch { return null; }
   const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 1;
