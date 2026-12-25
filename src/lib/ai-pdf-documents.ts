@@ -17,7 +17,7 @@ import { formatLongDate, resolveLetterChrome, terbilang } from "@/lib/letters";
 import { letterQrPayload } from "@/lib/letter-sign";
 import type { Invoice, InvoicePayment, InvoiceSeller, OfficialLetter, Store } from "@/lib/types";
 import { currency, formatDate, formatDateTime, numberFmt } from "@/lib/utils";
-import { hexColor, PdfDocument, textWidth, wrapText } from "@/lib/ai-pdf";
+import { decodeDataUrlImage, hexColor, PdfDocument, textWidth, wrapText } from "@/lib/ai-pdf";
 
 /** Sisi QR (pt) termasuk zona tenang — setara QR 80px pada dokumen web saat dicetak A4. */
 const QR_SIZE = 64;
@@ -72,13 +72,16 @@ export function buildInvoicePdf(invoice: Invoice, store: InvoiceSeller | undefin
   const W = doc.pageWidth - MARGIN * 2;
   let y = 42;
 
-  // Kop toko
-  doc.text((store?.name || "Nama toko").toUpperCase(), MARGIN, y, { size: 16, bold: true, color: brand });
+  // Kop toko (logo gambar di kiri bila ada)
+  const invoiceLogo = decodeDataUrlImage(store?.logo);
+  const kopX = invoiceLogo ? MARGIN + 64 : MARGIN;
+  if (invoiceLogo) doc.image(invoiceLogo, MARGIN, y - 14, 56, 44);
+  doc.text((store?.name || "Nama toko").toUpperCase(), kopX, y, { size: 16, bold: true, color: brand });
   y += 20;
-  if (v.tagline && store?.tagline) { doc.text(store.tagline, MARGIN, y, { size: 10, bold: true, color: hexColor(c.tagline) }); y += 14; }
-  if (v.storeAddress && store?.address) { y = doc.paragraph(store.address, MARGIN, y, W, { size: 9, color: muted }); }
+  if (v.tagline && store?.tagline) { doc.text(store.tagline, kopX, y, { size: 10, bold: true, color: hexColor(c.tagline) }); y += 14; }
+  if (v.storeAddress && store?.address) { y = doc.paragraph(store.address, kopX, y, W - (kopX - MARGIN), { size: 9, color: muted }); }
   const contact = [v.storePhone && store?.phone && `Telp/WA: ${store.phone}`, v.storeEmail && store?.email].filter(Boolean).join(" · ");
-  if (contact) { doc.text(contact, MARGIN, y, { size: 9, color: muted }); y += 13; }
+  if (contact) { doc.text(contact, kopX, y, { size: 9, color: muted }); y += 13; }
   doc.line(MARGIN, y + 2, MARGIN + W, brand, 1.6);
   y += 10;
 
@@ -271,14 +274,17 @@ export function buildLetterPdf(letter: OfficialLetter, store: Store | undefined)
   doc.rect(0, 0, doc.pageWidth, 6, { fill: accent });
   let y = 34;
 
-  // Kop surat
-  doc.text((store?.name ?? letter.storeName).toUpperCase(), MARGIN, y, { size: 14, bold: true, color: accent });
+  // Kop surat (logo gambar di kiri bila ada)
+  const letterLogo = decodeDataUrlImage(store?.logo);
+  const kopX = letterLogo ? MARGIN + 64 : MARGIN;
+  if (letterLogo) doc.image(letterLogo, MARGIN, y - 16, 56, 46);
+  doc.text((store?.name ?? letter.storeName).toUpperCase(), kopX, y, { size: 14, bold: true, color: accent });
   const headingLines = wrapText(chrome.heading.toUpperCase(), 200, 13, true);
   headingLines.forEach((l, i) => doc.text(l, MARGIN + W, y + i * 16, { size: 13, bold: true, color: accent, align: "right" }));
   y += 18;
-  if (store?.address) y = doc.paragraph(store.address, MARGIN, y, W * 0.6, { size: 9, color: MUTED });
+  if (store?.address) y = doc.paragraph(store.address, kopX, y, W * 0.6, { size: 9, color: MUTED });
   const contact = [store?.phone && `HP/WA: ${store.phone}`, store?.email].filter(Boolean).join("  ·  ");
-  if (contact) { doc.text(contact, MARGIN, y, { size: 9, color: MUTED }); y += 12; }
+  if (contact) { doc.text(contact, kopX, y, { size: 9, color: MUTED }); y += 12; }
   doc.text(letter.number, MARGIN + W, y - 12, { size: 10.5, bold: true, color: BLACK, align: "right" });
   doc.text(`${letter.place}, ${formatLongDate(letter.date)}`, MARGIN + W, y + 1, { size: 9, color: MUTED, align: "right" });
   y += 18;
