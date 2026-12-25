@@ -4,8 +4,8 @@
 // kolom (InvoiceDesign.visible), terbilang, dan blok tanda tangan yang sama.
 // Mesin web mencetak lewat peramban; di server tidak ada mesin peramban/PDF
 // di dependensi aplikasi, jadi PDF ditulis langsung oleh lib/ai-pdf.ts
-// (font inti Helvetica). Logo gambar toko tidak digambar ulang di PDF server,
-// tetapi QR verifikasi DIGAMBAR sebagai vektor dari matriks yang sama dengan
+// (font inti Helvetica). Logo toko (PNG/JPG) digambar di kop,
+// dan QR verifikasi DIGAMBAR sebagai vektor dari matriks yang sama dengan
 // web (pustaka qrcode-generator + payload lib/invoice-sign & lib/letter-sign),
 // dan kode & hash TTE tetap dicetak sebagai teks persis seperti di web,
 // sehingga dokumen tetap dapat dicocokkan dan dipindai.
@@ -41,6 +41,13 @@ function qrMatrix(payload: string): { count: number; isDark: (row: number, col: 
 const MARGIN = 40;
 const BLACK = hexColor("#0f172a");
 const MUTED = hexColor("#64748b");
+
+/** Nama penanda tangan rata tengah, dibungkus agar tidak keluar halaman; mengembalikan tinggi tambahan. */
+function signerLines(doc: PdfDocument, value: string, x: number, y: number, opts: { size: number; color: ReturnType<typeof hexColor> }): number {
+  const lines = wrapText(value, 180, opts.size, true);
+  lines.forEach((l, i) => doc.text(l, x, y + i * 13, { ...opts, bold: true, align: "center" }));
+  return Math.max(0, lines.length - 1) * 13;
+}
 
 export type ReceiptPdfDetails = {
   number: string; date: string; paidAt?: string; method: string; reference: string;
@@ -241,16 +248,17 @@ export function buildInvoicePdf(invoice: Invoice, store: InvoiceSeller | undefin
       const matrix = qrMatrix(invoiceQrPayload({ ...invoice, storeName: store?.name ?? "" }, sig));
       if (matrix) {
         doc.qr(sx + 85 - QR_SIZE / 2, closeY + 26, QR_SIZE, matrix.count, matrix.isDark);
-        doc.text(sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 96, { size: 9.5, bold: true, color: text, align: "center" });
-        doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 109, { size: 8.5, color: muted, align: "center" });
-        sigBottom = closeY + 124;
+        const extra = signerLines(doc, sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 96, { size: 9.5, color: text });
+        doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 109 + extra, { size: 8.5, color: muted, align: "center" });
+        sigBottom = closeY + 124 + extra;
       } else {
-        doc.text(sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 52, { size: 9.5, bold: true, color: text, align: "center" });
-        doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 65, { size: 8.5, color: muted, align: "center" });
+        const extra = signerLines(doc, sig.signedBy || store?.signatureName || store?.name || "", sx + 85, closeY + 52, { size: 9.5, color: text });
+        doc.text(formatDateTime(sig.signedAt), sx + 85, closeY + 65 + extra, { size: 8.5, color: muted, align: "center" });
+        sigBottom += extra;
       }
     } else {
       doc.line(sx + 10, closeY + 62, sx + 160, border, 0.7);
-      doc.text(store?.signatureName || store?.name || "", sx + 85, closeY + 66, { size: 9.5, bold: true, color: text, align: "center" });
+      sigBottom += signerLines(doc, store?.signatureName || store?.name || "", sx + 85, closeY + 66, { size: 9.5, color: text });
     }
   }
   y = Math.max(leftY, sigBottom);
@@ -278,16 +286,29 @@ export function buildLetterPdf(letter: OfficialLetter, store: Store | undefined)
   const letterLogo = decodeDataUrlImage(store?.logo);
   const kopX = letterLogo ? MARGIN + 64 : MARGIN;
   if (letterLogo) doc.image(letterLogo, MARGIN, y - 16, 56, 46);
-  doc.text((store?.name ?? letter.storeName).toUpperCase(), kopX, y, { size: 14, bold: true, color: accent });
-  const headingLines = wrapText(chrome.heading.toUpperCase(), 200, 13, true);
-  headingLines.forEach((l, i) => doc.text(l, MARGIN + W, y + i * 16, { size: 13, bold: true, color: accent, align: "right" }));
-  y += 18;
-  if (store?.address) y = doc.paragraph(store.address, kopX, y, W * 0.6, { size: 9, color: MUTED });
+  // Kop dua kolom dengan posisi masing-masing, agar judul, nomor, dan tanggal di
+  // kanan tidak bertumpuk saat toko tanpa alamat/kontak.
+  const top = y;
+  const rightW = 200;
+  const leftW = W - (kopX - MARGIN) - rightW - 12;
+  wrapText((store?.name ?? letter.storeName).toUpperCase(), leftW, 14, true).forEach((l) => {
+    doc.text(l, kopX, y, { size: 14, bold: true, color: accent });
+    y += 18;
+  });
+  if (store?.address) y = doc.paragraph(store.address, kopX, y, leftW, { size: 9, color: MUTED });
   const contact = [store?.phone && `HP/WA: ${store.phone}`, store?.email].filter(Boolean).join("  ·  ");
-  if (contact) { doc.text(contact, kopX, y, { size: 9, color: MUTED }); y += 12; }
-  doc.text(letter.number, MARGIN + W, y - 12, { size: 10.5, bold: true, color: BLACK, align: "right" });
-  doc.text(`${letter.place}, ${formatLongDate(letter.date)}`, MARGIN + W, y + 1, { size: 9, color: MUTED, align: "right" });
-  y += 18;
+  if (contact) wrapText(contact, leftW, 9).forEach((l) => { doc.text(l, kopX, y, { size: 9, color: MUTED }); y += 12; });
+
+  let rightY = top;
+  wrapText(chrome.heading.toUpperCase(), rightW, 13, true).forEach((l) => {
+    doc.text(l, MARGIN + W, rightY, { size: 13, bold: true, color: accent, align: "right" });
+    rightY += 16;
+  });
+  doc.text(letter.number, MARGIN + W, rightY + 2, { size: 10.5, bold: true, color: BLACK, align: "right" });
+  doc.text(`${letter.place}, ${formatLongDate(letter.date)}`, MARGIN + W, rightY + 17, { size: 9, color: MUTED, align: "right" });
+
+  // Isi surat mulai di bawah yang paling rendah: kolom kiri, kolom kanan, atau logo.
+  y = Math.max(y, rightY + 29, letterLogo ? top + 30 : top) + 10;
 
   // Perihal
   const meta = (label: string, value: string) => {
@@ -388,13 +409,13 @@ export function buildLetterPdf(letter: OfficialLetter, store: Store | undefined)
     }, sig));
     if (matrix) {
       doc.qr(sx + 95 - QR_SIZE / 2, y + 40, QR_SIZE, matrix.count, matrix.isDark);
-      doc.text(sig.signedBy || signer, sx + 95, y + 108, { size: 10.5, bold: true, color: BLACK, align: "center" });
-      doc.text(formatDateTime(sig.signedAt), sx + 95, y + 121, { size: 9, color: MUTED, align: "center" });
-      y += 138;
+      const extra = signerLines(doc, sig.signedBy || signer, sx + 95, y + 108, { size: 10.5, color: BLACK });
+      doc.text(formatDateTime(sig.signedAt), sx + 95, y + 121 + extra, { size: 9, color: MUTED, align: "center" });
+      y += 138 + extra;
     } else {
-      doc.text(sig.signedBy || signer, sx + 95, y + 66, { size: 10.5, bold: true, color: BLACK, align: "center" });
-      doc.text(formatDateTime(sig.signedAt), sx + 95, y + 79, { size: 9, color: MUTED, align: "center" });
-      y += 96;
+      const extra = signerLines(doc, sig.signedBy || signer, sx + 95, y + 66, { size: 10.5, color: BLACK });
+      doc.text(formatDateTime(sig.signedAt), sx + 95, y + 79 + extra, { size: 9, color: MUTED, align: "center" });
+      y += 96 + extra;
     }
     doc.line(MARGIN, y, MARGIN + W, hexColor("#f1f5f9"), 0.7);
     doc.text(`Verifikasi TTE · Kode: ${sig.code} · Algoritma: ${sig.algo}`, MARGIN, y + 5, { size: 7.5, color: MUTED });
@@ -402,7 +423,7 @@ export function buildLetterPdf(letter: OfficialLetter, store: Store | undefined)
     doc.text("Keaslian dan keutuhan dapat diperiksa dengan memindai QR. Perubahan isi surat mengubah hash.", MARGIN, y, { size: 7.5, color: MUTED });
   } else {
     doc.line(sx + 15, y + 66, sx + 175, hexColor("#94a3b8"), 0.7);
-    doc.text(signer, sx + 95, y + 70, { size: 10, bold: true, color: BLACK, align: "center" });
+    signerLines(doc, signer, sx + 95, y + 70, { size: 10, color: BLACK });
   }
   return doc.render();
 }
