@@ -59,9 +59,91 @@ export function wrapText(value: string, maxWidth: number, size: number, bold = f
 
 type PageOps = string[];
 
+export type PdfImage = { data: Buffer; width: number; height: number; filter: "DCTDecode" | "FlateDecode"; colorSpace: "DeviceRGB" | "DeviceGray"; bitsPerComponent: number; smask?: PdfImage };
+
+/** Urai data URL gambar (JPEG/PNG) menjadi XObject PDF. Null bila tidak didukung. */
+export function decodeDataUrlImage(dataUrl: string | undefined): PdfImage | null {
+  if (!dataUrl) return null;
+  const m = /^data:image\/(jpeg|jpg|png);base64,(.+)$/i.exec(dataUrl.trim());
+  if (!m) return null;
+  const buf = Buffer.from(m[2], "base64");
+  if (m[1].toLowerCase().startsWith("jp")) {
+    // JPEG: baca dimensi dari segmen SOF
+    let i = 2;
+    while (i < buf.length - 9) {
+      if (buf[i] !== 0xff) { i++; continue; }
+      const marker = buf[i + 1];
+      const len = buf.readUInt16BE(i + 2);
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return { data: buf, height: buf.readUInt16BE(i + 5), width: buf.readUInt16BE(i + 7), filter: "DCTDecode", colorSpace: "DeviceRGB", bitsPerComponent: buf[i + 4] };
+      }
+      i += 2 + len;
+    }
+    return null;
+  }
+  // PNG: kumpulkan IDAT, baca IHDR; hanya 8-bit RGB/RGBA/gray tanpa interlace
+  if (buf.length < 33 || buf.readUInt32BE(0) !== 0x89504e47) return null;
+  let width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+  const idat: Buffer[] = [];
+  let off = 8;
+  while (off < buf.length - 8) {
+    const len = buf.readUInt32BE(off); const type = buf.toString("ascii", off + 4, off + 8);
+    const data = buf.subarray(off + 8, off + 8 + len);
+    if (type === "IHDR") { width = data.readUInt32BE(0); height = data.readUInt32BE(4); bitDepth = data[8]; colorType = data[9]; interlace = data[12]; }
+    if (type === "IDAT") idat.push(Buffer.from(data));
+    off += 12 + len;
+  }
+  if (!width || bitDepth !== 8 || interlace !== 0 || ![0, 2, 6].includes(colorType)) return null;
+  const { inflateSync, deflateSync } = require("node:zlib") as typeof import("node:zlib");
+  let raw: Buffer;
+  try { raw = inflateSync(Buffer.concat(idat)); } catch { return null; }
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 1;
+  const stride = width * channels;
+  const rows: Buffer[] = []; const alphaRows: Buffer[] = [];
+  let prev = Buffer.alloc(stride);
+  for (let r = 0; r < height; r++) {
+    const filter = raw[r * (stride + 1)];
+    const row = Buffer.from(raw.subarray(r * (stride + 1) + 1, (r + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= channels ? row[i - channels] : 0;
+      const b = prev[i];
+      const c = i >= channels ? prev[i - channels] : 0;
+      let v = row[i];
+      if (filter === 1) v = (v + a) & 255;
+      else if (filter === 2) v = (v + b) & 255;
+      else if (filter === 3) v = (v + Math.floor((a + b) / 2)) & 255;
+      else if (filter === 4) {
+        const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+        v = (v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)) & 255;
+      }
+      row[i] = v;
+    }
+    prev = row;
+    if (channels === 4) {
+      const rgb = Buffer.alloc(width * 3); const alpha = Buffer.alloc(width);
+      for (let x = 0; x < width; x++) { rgb.set(row.subarray(x * 4, x * 4 + 3), x * 3); alpha[x] = row[x * 4 + 3]; }
+      rows.push(rgb); alphaRows.push(alpha);
+    } else rows.push(row);
+  }
+  const img: PdfImage = { data: deflateSync(Buffer.concat(rows)), width, height, filter: "FlateDecode", colorSpace: channels === 1 ? "DeviceGray" : "DeviceRGB", bitsPerComponent: 8 };
+  if (alphaRows.length) img.smask = { data: deflateSync(Buffer.concat(alphaRows)), width, height, filter: "FlateDecode", colorSpace: "DeviceGray", bitsPerComponent: 8 };
+  return img;
+}
+
 export class PdfDocument {
   private pages: PageOps[] = [];
   private ops: string[] = [];
+  private images: PdfImage[] = [];
+
+  /** Gambar logo/gambar di kotak (x,yTop,w,h), proporsi dipertahankan. */
+  image(img: PdfImage, x: number, yTop: number, w: number, h: number) {
+    const idx = this.images.push(img) - 1;
+    const scale = Math.min(w / img.width, h / img.height);
+    const dw = img.width * scale, dh = img.height * scale;
+    const dx = x + (w - dw) / 2, dy = this.pageHeight - yTop - dh;
+    this.ops.push(`q\n${dw.toFixed(1)} 0 0 ${dh.toFixed(1)} ${dx.toFixed(1)} ${dy.toFixed(1)} cm\n/Im${idx} Do\nQ`);
+    return this;
+  }
   readonly pageWidth = 595.28; // A4 pt
   readonly pageHeight = 841.89;
 
@@ -149,9 +231,17 @@ export class PdfDocument {
     objects[2] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(" ")}] /Count ${allPages.length} >>`;
     objects[fontRegular] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
     objects[fontBold] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+    const imageIds = this.images.map((_, i) => 5 + allPages.length * 2 + i * 2);
+    this.images.forEach((img, i) => {
+      const id = imageIds[i];
+      const smask = img.smask ? ` /SMask ${id + 1} 0 R` : "";
+      objects[id] = `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.colorSpace} /BitsPerComponent ${img.bitsPerComponent} /Filter /${img.filter}${smask} /Length ${img.data.length} >>\nstream\n${img.data.toString("binary")}\nendstream`;
+      if (img.smask) objects[id + 1] = `<< /Type /XObject /Subtype /Image /Width ${img.smask.width} /Height ${img.smask.height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${img.smask.data.length} >>\nstream\n${img.smask.data.toString("binary")}\nendstream`;
+    });
+    const xobjects = this.images.length ? ` /XObject << ${this.images.map((_, i) => `/Im${i} ${imageIds[i]} 0 R`).join(" ")} >>` : "";
     allPages.forEach((ops, i) => {
       const pageId = 5 + i * 2, contentId = pageId + 1;
-      objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.pageWidth} ${this.pageHeight}] /Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >> >> /Contents ${contentId} 0 R >>`;
+      objects[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${this.pageWidth} ${this.pageHeight}] /Resources << /Font << /F1 ${fontRegular} 0 R /F2 ${fontBold} 0 R >>${xobjects} >> /Contents ${contentId} 0 R >>`;
       const stream = deflateSync(Buffer.from(ops.join("\n"), "latin1"));
       objects[contentId] = `<< /Length ${stream.length} /Filter /FlateDecode >>\nstream\n${stream.toString("binary")}\nendstream`;
     });
